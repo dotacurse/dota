@@ -1119,4 +1119,35 @@ body.theme-light .drop-item-btn {
     text-align: left;
     z-index: 130;
 }
+/* 1. Поднимаем основной интерфейс строго поверх ёлки, сугробов и снега */
+.container {
+    position: relative;
+    z-index: 30;
+}
+
+.xmas-tree-wrap {
+    z-index: 2 !important;
+    filter: none !important;
+}
+
+.snow-drifts {
+    z-index: 1 !important;
+    filter: none !important;
+}
+
+/* 2. Оптимизация FPS (убираем тяжёлый blur с больших карточек) */
+.screen,
+.leaderboard-box,
+.profile-box,
+.settings-dropdown,
+.profile-modal {
+    backdrop-filter: none !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+}
+
+body.theme-light .screen,
+body.theme-light .leaderboard-box,
+body.theme-light .profile-box {
+    background: rgba(241, 245, 249, 0.94) !important;
+}
 

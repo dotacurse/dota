@@ -109,6 +109,7 @@ let snowEnabled = localStorage.getItem("dotaCurseSnow") !== "false";
 let snowAnimId = null;
 
 function initSnow() {
+   function initSnow() {
     const canvas = document.getElementById("snow-canvas");
     const drifts = document.getElementById("snow-drifts");
     const btn = document.getElementById("snow-toggle");
@@ -132,42 +133,36 @@ function initSnow() {
         h = canvas.height = window.innerHeight;
     };
 
-    const flakes = Array.from({ length: 180 }, () => ({
+    const flakes = Array.from({ length: 95 }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
-        r: 1 + Math.random() * 3.5,
-        speedY: 0.6 + Math.random() * 1.8,
-        wind: (Math.random() - 0.5) * 0.6,
+        r: 1.2 + Math.random() * 2.8,
+        speedY: 0.8 + Math.random() * 1.8,
+        wind: (Math.random() - 0.5) * 0.5,
         swayOffset: Math.random() * Math.PI * 2,
-        alpha: 0.35 + Math.random() * 0.65
+        alpha: 0.4 + Math.random() * 0.55
     }));
 
     function draw() {
         ctx.clearRect(0, 0, w, h);
         const isLight = document.body.classList.contains("theme-light");
+        ctx.fillStyle = isLight ? "rgba(14, 165, 233, 0.65)" : "rgba(255, 255, 255, 0.8)";
 
-        for (let f of flakes) {
+        ctx.beginPath();
+        for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
             f.y += f.speedY;
             f.swayOffset += 0.02;
-            f.x += Math.sin(f.swayOffset) * 0.5 + f.wind;
+            f.x += Math.sin(f.swayOffset) * 0.45 + f.wind;
 
             if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
             if (f.x > w) f.x = 0;
             if (f.x < 0) f.x = w;
 
-            ctx.beginPath();
-            const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
-            if (isLight) {
-                grad.addColorStop(0, `rgba(14, 165, 233, ${f.alpha})`);
-                grad.addColorStop(1, "rgba(14, 165, 233, 0)");
-            } else {
-                grad.addColorStop(0, `rgba(255, 255, 255, ${f.alpha})`);
-                grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-            }
-            ctx.fillStyle = grad;
+            ctx.moveTo(f.x + f.r, f.y);
             ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            ctx.fill();
         }
+        ctx.fill();
         snowAnimId = requestAnimationFrame(draw);
     }
     draw();
