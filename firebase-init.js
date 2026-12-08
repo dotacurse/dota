@@ -1,7 +1,7 @@
 const firebaseConfig = {
     apiKey: "AIzaSyDt9ygGp_yuOTtPmu7PquMYEQOlMjSEG-Q",
-    authDomain: "dota-curse.firebaseapp.com",
-    databaseURL: "https://dota-curse-default-rtdb.europe-west1.firebasedatabase.app",
+    authDomain: "https://firebaseapp.com",
+    databaseURL: "https://firebasedatabase.app",
     projectId: "dota-curse",
     storageBucket: "dota-curse.firebasestorage.app",
     messagingSenderId: "801072204400",
@@ -9,7 +9,9 @@ const firebaseConfig = {
     measurementId: "G-5F5L6HXX69"
 };
 
-firebase.initializeApp(firebaseConfig);
-window.firebaseAuth = firebase.auth();
-window.googleProvider = new firebase.auth.GoogleAuthProvider();
-window.firebaseDB = firebase.database();
+if (typeof firebase !== "undefined") {
+    firebase.initializeApp(firebaseConfig);
+    window.firebaseAuth = firebase.auth();
+    window.googleProvider = new firebase.auth.GoogleAuthProvider();
+    window.firebaseDB = firebase.database();
+}

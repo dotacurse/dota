@@ -67,3 +67,7 @@ const teamChallenges = [
     "Вся команда играет без единого варда до 20-й минуты!",
     "Каждый в команде обязан собрать Blink Dagger и врываться одновременно!"
 ];
+// Фоновая предзагрузка портретов героев сразу при открытии главной страницы
+if (typeof heroes !== "undefined") {
+    heroes.forEach(h => { const img = new Image(); img.src = h.img; });
+}
