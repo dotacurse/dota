@@ -1164,5 +1164,13 @@ body.theme-light .profile-box {
 .xmas-tree-wrap {
     z-index: 2 !important;
 }
+/* 2. Плавные 60+ FPS при прокрутке рулетки */
+.roulette-track {
+    will-change: transform;
+    backface-visibility: hidden;
+}
 
+.roulette-item {
+    box-shadow: none !important;
+}
 

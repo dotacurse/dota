@@ -13,6 +13,8 @@ function toggleSound() {
         const btn = document.getElementById(id);
         if (btn) btn.innerText = text;
     });
+    const gBtn = document.getElementById("global-sound-toggle");
+    if (gBtn) gBtn.innerText = soundEnabled ? "🔊 Звук: Вкл" : "🔇 Звук: Выкл";
 }
 
 function playTick() {
@@ -78,7 +80,6 @@ function playFinalFanfare() {
     });
 }
 
-// Переключатель тем оформления
 const themes = [
     { id: "", name: "🎨 Тема: Киберпанк" },
     { id: "theme-dark", name: "🌑 Тема: Тёмная" },
@@ -104,12 +105,10 @@ function cycleTheme() {
 
 applyTheme();
 
-// Реалистичный многослойный снегопад на Canvas
 let snowEnabled = localStorage.getItem("dotaCurseSnow") !== "false";
 let snowAnimId = null;
 
 function initSnow() {
-   function initSnow() {
     const canvas = document.getElementById("snow-canvas");
     const drifts = document.getElementById("snow-drifts");
     const btn = document.getElementById("snow-toggle");
@@ -139,11 +138,14 @@ function initSnow() {
         r: 1.2 + Math.random() * 2.8,
         speedY: 0.8 + Math.random() * 1.8,
         wind: (Math.random() - 0.5) * 0.5,
-        swayOffset: Math.random() * Math.PI * 2,
-        alpha: 0.4 + Math.random() * 0.55
+        swayOffset: Math.random() * Math.PI * 2
     }));
 
     function draw() {
+        if (window.isSpinning) {
+            snowAnimId = requestAnimationFrame(draw);
+            return;
+        }
         ctx.clearRect(0, 0, w, h);
         const isLight = document.body.classList.contains("theme-light");
         ctx.fillStyle = isLight ? "rgba(14, 165, 233, 0.65)" : "rgba(255, 255, 255, 0.8)";
@@ -167,31 +169,18 @@ function initSnow() {
     }
     draw();
 }
-
-function toggleSnow() {
-    playTick();
-    snowEnabled = !snowEnabled;
-    localStorage.setItem("dotaCurseSnow", snowEnabled);
-    initSnow();
-}
-
-initSnow();
-// Точный расчёт высоты сугроба в любой точке X экрана (по формуле наших 3 эллипсов)
 function getSnowSurfaceY(clientX) {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    // Три холма сугробов: центры 15%, 50%, 85%, радиусы 35%, 40%, 38%, высоты 45px, 55px, 48px
     const mounds = [
         { cx: w * 0.15, rx: w * 0.35, ry: 45 },
         { cx: w * 0.50, rx: w * 0.40, ry: 55 },
         { cx: w * 0.85, rx: w * 0.38, ry: 48 }
     ];
-
-    let maxSnowHeight = 14; // минимальная кромка снега у самого низа
+    let maxSnowHeight = 14;
     for (const m of mounds) {
         const dx = (clientX - m.cx) / m.rx;
         if (Math.abs(dx) < 1) {
-            // Граница белого снега в градиенте на 60% радиуса
             const effectiveDx = dx / 0.62;
             if (Math.abs(effectiveDx) < 1) {
                 const moundH = m.ry * Math.sqrt(1 - effectiveDx * effectiveDx);
@@ -202,7 +191,6 @@ function getSnowSurfaceY(clientX) {
     return h - maxSnowHeight;
 }
 
-// Звук шага по сугробу
 function playSnowStep() {
     if (!soundEnabled || !snowEnabled) return;
     initAudio();
@@ -221,7 +209,6 @@ function playSnowStep() {
 
     const noise = audioCtx.createBufferSource();
     noise.buffer = buffer;
-
     const filter = audioCtx.createBiquadFilter();
     filter.type = "bandpass";
     filter.frequency.setValueAtTime(950, now);
@@ -238,18 +225,15 @@ function playSnowStep() {
     noise.start(now);
 }
 
-// Наступание на сугроб: срабатывает ТОЛЬКО внутри точного контура белого снега
 window.addEventListener("mousedown", (e) => {
     if (!snowEnabled) return;
-    if (e.target.closest("button, input, label, .screen, .leaderboard-box, .profile-box, .bulb")) return;
+    if (e.target.closest("button, input, label, .screen, .leaderboard-box, .profile-box, .bulb, .xmas-tree-wrap")) return;
 
     const surfaceY = getSnowSurfaceY(e.clientX);
-    // Проверяем, что кликнули ниже верхней границы сугроба с запасом 8px внутрь
     if (e.clientY < surfaceY + 8) return;
 
     playSnowStep();
 
-        // Ставим след ботинка строго внутри белого сугроба
     window.stepIsLeft = !window.stepIsLeft;
     const print = document.createElement("div");
     print.className = "snow-footprint " + (window.stepIsLeft ? "left-foot" : "right-foot");
@@ -261,12 +245,10 @@ window.addEventListener("mousedown", (e) => {
     document.body.appendChild(print);
     setTimeout(() => print.remove(), 6500);
 
-
-    // Фонтан снега веером вверх
     const canvas = document.getElementById("snow-canvas");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    const burst = Array.from({ length: 26 }, () => {
+    const burst = Array.from({ length: 24 }, () => {
         const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
         const speed = 2.5 + Math.random() * 5.2;
         return {
@@ -298,13 +280,10 @@ window.addEventListener("mousedown", (e) => {
     animateBurst();
 });
 
-// Реалистичный звон бьющейся тонкой лампочки (осколки стекла + цоколь)
 function playGlassBreak() {
     if (!soundEnabled) return;
     initAudio();
     const now = audioCtx.currentTime;
-
-    // 1. Короткий звонкий щелчок лопающегося стекла
     const bufSize = Math.floor(audioCtx.sampleRate * 0.14);
     const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
     const data = buf.getChannelData(0);
@@ -324,7 +303,6 @@ function playGlassBreak() {
     nGain.connect(audioCtx.destination);
     noise.start(now);
 
-    // 2. Звон падающих мелких стеклянных осколков
     [3400, 4650, 2950, 5200, 3900].forEach((freq, idx) => {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -340,8 +318,6 @@ function playGlassBreak() {
         osc.stop(start + 0.09);
     });
 }
-
-// Новогодняя гирлянда: разбитые лампочки сами загораются снова через 7 секунд
 function initGarland() {
     const bar = document.getElementById("garland-bar");
     if (!bar) return;
@@ -369,8 +345,6 @@ function initGarland() {
             if (this.classList.contains("broken")) return;
             this.classList.add("broken");
             playGlassBreak();
-
-            // Через 7 секунд лампочка сама загорается заново
             setTimeout(() => {
                 if (this.classList.contains("broken")) {
                     this.classList.remove("broken");
@@ -382,14 +356,6 @@ function initGarland() {
     }
 }
 
-const oldToggleSnow = toggleSnow;
-toggleSnow = function() {
-    oldToggleSnow();
-    initGarland();
-};
-
-initGarland();
-// Красивая новогодняя ёлочка на сугробе (наряжается кликами)
 let treeDecorCount = 0;
 
 function playBellChime() {
@@ -451,20 +417,14 @@ function initXmasTree() {
                     <stop offset="100%" stop-color="#064e3b"/>
                 </linearGradient>
             </defs>
-            <!-- Ствол -->
             <rect x="47" y="120" width="16" height="18" rx="3" fill="#78350f"/>
-            <!-- Нижний ярус хвои -->
             <path d="M55 62 L12 122 Q55 130 98 122 Z" fill="url(#pineGrad2)"/>
             <path d="M22 118 Q38 123 55 119 Q72 123 88 118" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2.5" stroke-linecap="round"/>
-            <!-- Средний ярус хвои -->
             <path d="M55 38 L20 92 Q55 99 90 92 Z" fill="url(#pineGrad1)"/>
             <path d="M28 89 Q42 93 55 90 Q68 93 82 89" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2.5" stroke-linecap="round"/>
-            <!-- Верхний ярус хвои -->
             <path d="M55 16 L30 60 Q55 66 80 60 Z" fill="url(#pineGrad1)"/>
             <path d="M35 58 Q45 61 55 59 Q65 61 75 58" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.5" stroke-linecap="round"/>
-            <!-- Золотая звезда на макушке -->
             <polygon class="tree-star" points="55,3 58,11 67,11 60,16 62,24 55,19 48,24 50,16 43,11 52,11" fill="#fde047"/>
-            <!-- Игрушки -->
             ${ornamentsSvg}
         </svg>
     `;
@@ -482,21 +442,21 @@ function initXmasTree() {
     };
 }
 
-const prevToggleSnow = toggleSnow;
-toggleSnow = function() {
-    prevToggleSnow();
+function toggleSnow() {
+    playTick();
+    snowEnabled = !snowEnabled;
+    localStorage.setItem("dotaCurseSnow", snowEnabled);
+    initSnow();
+    initGarland();
     initXmasTree();
-};
+}
 
-initXmasTree();
-// Открытие и закрытие меню настроек по шестерёнке
 function toggleSettingsMenu() {
     playTick();
     const menu = document.getElementById("settings-dropdown");
     if (menu) menu.classList.toggle("hidden");
 }
 
-// Закрываем меню настроек, если кликнули мимо него
 window.addEventListener("click", (e) => {
     if (!e.target.closest(".corner-top-right")) {
         const menu = document.getElementById("settings-dropdown");
@@ -506,10 +466,6 @@ window.addEventListener("click", (e) => {
     }
 });
 
-// Синхронизируем текст кнопки звука внутри шестерёнки
-const origToggleSound = toggleSound;
-toggleSound = function() {
-    origToggleSound();
-    const gBtn = document.getElementById("global-sound-toggle");
-    if (gBtn) gBtn.innerText = soundEnabled ? "🔊 Звук: Вкл" : "🔇 Звук: Выкл";
-};
+initSnow();
+initGarland();
+initXmasTree();

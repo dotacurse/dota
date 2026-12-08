@@ -1,141 +1,149 @@
-function createCardElement(item, isHero) {
-    const div = document.createElement("div");
-    div.className = "roulette-item";
-    if (isHero) {
-        div.innerHTML = `<img src="${item.img}" onerror="this.onerror=null; this.src='${item.fallback}';"><span>${item.name}</span>`;
-    } else {
-        div.innerHTML = `<div class="lane-icon">${item.icon}</div><span>${item.name}</span>`;
+function shuffle(array) {
+    const arr = [...array];
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
     }
-    return div;
-}
-
-function fillInitialTrack(trackId, list, isHero) {
-    const track = document.getElementById(trackId);
-    track.style.transition = "none";
-    track.style.transform = "translate3d(0px, 0, 0)";
-    track.innerHTML = "";
-    for (let i = 0; i < 8; i++) track.appendChild(createCardElement(getRandom(list), isHero));
-}
-
-function trackTicks(track, duration) {
-    let lastIndex = -1;
-    const startTime = performance.now();
-    function check() {
-        const matrix = new WebKitCSSMatrix(window.getComputedStyle(track).transform);
-        const currentIndex = Math.floor(Math.abs(matrix.m41) / 140);
-        if (currentIndex !== lastIndex) {
-            lastIndex = currentIndex;
-            playTick();
-        }
-        if (performance.now() - startTime < duration) requestAnimationFrame(check);
-    }
-    requestAnimationFrame(check);
-}
-
-function spinReel(cardId, winId, trackId, list, isHero, duration, onComplete) {
-    const card = document.getElementById(cardId);
-    const winBox = document.getElementById(winId);
-    const track = document.getElementById(trackId);
-
-    card.classList.remove("winner");
-    track.style.transition = "none";
-    track.style.transform = "translate3d(0px, 0, 0)";
-    track.innerHTML = "";
-
-    let winningItem = null;
-    for (let i = 0; i < 65; i++) {
-        const item = getRandom(list);
-        if (i === 56) winningItem = item;
-        const el = createCardElement(item, isHero);
-        if (i === 56) el.id = `${trackId}-winner`;
-        track.appendChild(el);
-    }
-
-    const centerOffset = (winBox.offsetWidth / 2) - 65 - 10;
-    const targetX = -(56 * 140 - centerOffset + (Math.floor(Math.random() * 30) - 15));
-    void track.offsetWidth;
-    track.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.9, 0.2, 1)`;
-    track.style.transform = `translate3d(${targetX}px, 0, 0)`;
-    trackTicks(track, duration);
-
-    setTimeout(() => {
-        document.getElementById(`${trackId}-winner`).classList.add("item-win");
-        card.classList.add("winner");
-        playSlotWin();
-        setTimeout(() => { if (onComplete) onComplete(winningItem); }, 350);
-    }, duration + 60);
+    return arr;
 }
 
 function getDebuffPoolForLane(laneObj) {
-    return (laneObj && laneObj.type === "core") ? [...coreDebuffs, ...commonDebuffs] : [...supportDebuffs, ...commonDebuffs];
+    if (laneObj.type === "core") return [...coreDebuffs, ...commonDebuffs];
+    if (laneObj.type === "supp") return [...supportDebuffs, ...commonDebuffs];
+    return [...coreDebuffs, ...supportDebuffs, ...commonDebuffs];
 }
 
 function pickFinalDebuffs(pool, isHardcore) {
     const first = getRandom(pool);
     if (!isHardcore) return [first];
-    let second = getRandom(pool);
-    while (second === first && pool.length > 1) second = getRandom(pool);
-    return [first, second];
+    const remaining = pool.filter(item => item !== first);
+    return [first, getRandom(remaining)];
 }
 
-function spinDebuff(pool, isHardcore, duration, onComplete) {
-    const card = document.getElementById("card-debuff");
-    const val = document.getElementById("debuff");
-    card.classList.remove("winner", "lucky", "cursed-x2");
-    const startTime = Date.now();
+function createHeroFallbackSvg(name) {
+    const initials = name.split(/[\s-]+/).map(w => w[0]).join("").toUpperCase().slice(0, 3);
+    const svg = `<svg xmlns="http://w3.org" width="120" height="68" viewBox="0 0 120 68"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs><rect width="120" height="68" fill="url(#g)"/><text x="60" y="40" fill="#fbbf24" font-family="Arial,sans-serif" font-weight="bold" font-size="22" text-anchor="middle">${initials}</text></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
 
-    function step() {
-        val.innerText = getRandom(pool);
-        playTick();
-        const elapsed = Date.now() - startTime;
-        if (elapsed < duration) {
-            setTimeout(step, 50 + Math.pow(elapsed / duration, 2) * 180);
-        } else {
-            const chosen = pickFinalDebuffs(pool, isHardcore);
-            val.innerHTML = chosen.length === 1 ? chosen[0] : `<div>1) ${chosen[0]}</div><div class="debuff-divider"></div><div>2) ${chosen[1]}</div>`;
-            card.classList.add("winner");
-            playFinalFanfare();
-            if (onComplete) onComplete(chosen);
-        }
+function createCardElement(item, isHero) {
+    const div = document.createElement("div");
+    div.className = "roulette-item";
+    if (isHero) {
+        const fallbackUri = createHeroFallbackSvg(item.name);
+        div.innerHTML = `<img src="${item.img}" onerror="this.onerror=null;this.src='${fallbackUri}';"><span>${item.name}</span>`;
+    } else {
+        div.innerHTML = `<div class="role-icon">${item.icon}</div><span>${item.name}</span>`;
     }
-    step();
+    return div;
 }
 
-function spin() {
+function fillInitialTrack(trackId, items, isHero) {
+    const track = document.getElementById(trackId);
+    track.style.transition = "none";
+    track.style.transform = "translate3d(0, 0, 0)";
+    track.innerHTML = "";
+    for (let i = 0; i < 12; i++) track.appendChild(createCardElement(items[i % items.length], isHero));
+}
+
+function trackTicks(trackEl, durationMs) {
+    let lastIndex = -1;
+    const startTime = performance.now();
+    function step(now) {
+        if (now - startTime >= durationMs) return;
+        const matrix = new WebKitCSSMatrix(window.getComputedStyle(trackEl).transform);
+        const currentIndex = Math.floor((Math.abs(matrix.m41) + 180) / 140);
+        if (currentIndex !== lastIndex) { lastIndex = currentIndex; playTick(); }
+        requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+}
+
+function rollStrip(windowId, trackId, items, isHero, winnerItem, durationMs, playSoundTicks) {
+    return new Promise(resolve => {
+        const winBox = document.getElementById(windowId);
+        const track = document.getElementById(trackId);
+        const winIndex = 48;
+
+        track.style.transition = "none";
+        track.style.transform = "translate3d(0, 0, 0)";
+        track.innerHTML = "";
+
+        for (let i = 0; i < winIndex + 8; i++) {
+            const item = (i === winIndex) ? winnerItem : getRandom(items);
+            const el = createCardElement(item, isHero);
+            if (i === winIndex) el.id = trackId + "-winner";
+            track.appendChild(el);
+        }
+
+        const centerOffset = (winBox.offsetWidth / 2) - 65 - 10;
+        const targetX = -(winIndex * 140 - centerOffset + (Math.floor(Math.random() * 26) - 13));
+
+        void track.offsetWidth;
+        track.style.transition = `transform ${durationMs}ms cubic-bezier(0.08, 0.9, 0.2, 1)`;
+        track.style.transform = `translate3d(${targetX}px, 0, 0)`;
+
+        if (playSoundTicks) trackTicks(track, durationMs);
+        setTimeout(() => {
+            document.getElementById(trackId + "-winner").classList.add("item-win");
+            resolve();
+        }, durationMs + 50);
+    });
+}
+
+async function spin() {
     initAudio();
+    window.isSpinning = true;
+
     const btn = document.getElementById("spin-btn");
+    const copyBtn = document.getElementById("copy-btn");
+    const riskBtn = document.getElementById("risk-btn");
     const isHardcore = document.getElementById("hardcore-toggle").checked;
+    const withHero = needsHero();
+
     btn.disabled = true;
-    document.getElementById("copy-btn").classList.add("hidden");
-    document.getElementById("risk-btn").classList.add("hidden");
     btn.innerText = "КРУТИМ...";
-    document.getElementById("debuff").innerText = "???";
+    copyBtn.classList.add("hidden");
+    riskBtn.classList.add("hidden");
     ["card-hero", "card-lane", "card-debuff"].forEach(id => document.getElementById(id).classList.remove("winner", "lucky", "cursed-x2"));
 
-    let wonHeroName = null;
-    const finish = (laneObj, chosenDebuffs, pool) => {
-        const heroLine = wonHeroName ? ` | Герой: ${wonHeroName}` : "";
-        lastResultText = `☠️ DOTA CURSE (${selectedMode})${heroLine} | Позиция: ${laneObj.name} | Проклятие: ${chosenDebuffs.join(" + ")}`;
-        currentSpinState = { hero: wonHeroName, lane: laneObj.name, debuffs: chosenDebuffs, pool };
-        saveToHistory(wonHeroName, laneObj.name, chosenDebuffs);
-        btn.disabled = false;
-        btn.innerText = "КРУТИТЬ ЕЩЁ";
-        document.getElementById("copy-btn").classList.remove("hidden");
-        document.getElementById("risk-btn").classList.remove("hidden");
-    };
+    const debuffEl = document.getElementById("debuff");
+    debuffEl.style.color = "#94a3b8";
+    debuffEl.innerText = "Подбираем наказание...";
 
-    const step3 = (laneObj) => {
-        const pool = getDebuffPoolForLane(laneObj);
-        spinDebuff(pool, isHardcore, 1600, d => finish(laneObj, d, pool));
-    };
-    const step2 = () => {
-        if (fixedRole !== "random") return step3(lanes.find(l => l.name === fixedRole) || lanes[0]);
-        spinReel("card-lane", "win-lane", "track-lane", lanes, false, 3200, step3);
-    };
+    const wonHero = withHero ? getRandom(heroes) : null;
+    const wonLane = (fixedRole === "random") ? getRandom(lanes) : lanes.find(l => l.name === fixedRole);
 
-    if (needsHero()) {
-        spinReel("card-hero", "win-hero", "track-hero", heroes, true, 4000, h => { wonHeroName = h.name; step2(); });
-    } else {
-        step2();
-    }
+    const tasks = [];
+    if (withHero) tasks.push(rollStrip("win-hero", "track-hero", heroes, true, wonHero, 3600, true).then(() => { document.getElementById("card-hero").classList.add("winner"); playSlotWin(); }));
+    if (fixedRole === "random") tasks.push(rollStrip("win-lane", "track-lane", lanes, false, wonLane, withHero ? 4400 : 3400, !withHero).then(() => { document.getElementById("card-lane").classList.add("winner"); playSlotWin(); }));
+
+    await Promise.all(tasks);
+
+    const pool = getDebuffPoolForLane(wonLane);
+    let ticks = 0;
+    const debuffInterval = setInterval(() => {
+        playTick();
+        debuffEl.innerText = isHardcore ? `1) ${getRandom(pool)} + 2) ${getRandom(pool)}` : getRandom(pool);
+        if (++ticks >= 16) {
+            clearInterval(debuffInterval);
+            const finalDebuffs = pickFinalDebuffs(pool, isHardcore);
+            debuffEl.style.color = "#fde047";
+            debuffEl.innerHTML = finalDebuffs.length === 1 ? finalDebuffs[0] : finalDebuffs.map((d, idx) => `<div>${idx + 1}) ${d}</div>`).join('<div class="debuff-divider"></div>');
+
+            document.getElementById("card-debuff").classList.add("winner");
+            playFinalFanfare();
+
+            currentSpinState = { hero: wonHero ? wonHero.name : null, lane: wonLane.name, debuffs: finalDebuffs, pool };
+            const heroLine = wonHero ? ` | Герой: ${wonHero.name}` : "";
+            lastResultText = `☠️ DOTA CURSE (${selectedMode})${heroLine} | Позиция: ${wonLane.name} | Проклятие: ${finalDebuffs.join(" + ")}`;
+            saveToHistory(wonHero ? wonHero.name : null, wonLane.name, finalDebuffs);
+
+            window.isSpinning = false;
+            btn.disabled = false;
+            btn.innerText = "КРУТИТЬ ЕЩЁ РАЗ";
+            copyBtn.classList.remove("hidden");
+            riskBtn.classList.remove("hidden");
+        }
+    }, 85);
 }
