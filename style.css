@@ -1150,13 +1150,19 @@ body.theme-light .leaderboard-box,
 body.theme-light .profile-box {
     background: rgba(241, 245, 249, 0.94) !important;
 }
-/* Намертво прячем ёлку за интерфейс */
-.container, .screen {
+/* Возвращаем стартовый экран на место и прячем ёлку строго за интерфейс */
+.container {
     position: relative;
     z-index: 50 !important;
 }
 
-.xmas-tree-wrap {
-    z-index: 1 !important;
+#start-screen {
+    position: fixed !important;
+    z-index: 40 !important;
 }
+
+.xmas-tree-wrap {
+    z-index: 2 !important;
+}
+
 
