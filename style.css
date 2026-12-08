@@ -1150,4 +1150,13 @@ body.theme-light .leaderboard-box,
 body.theme-light .profile-box {
     background: rgba(241, 245, 249, 0.94) !important;
 }
+/* Намертво прячем ёлку за интерфейс */
+.container, .screen {
+    position: relative;
+    z-index: 50 !important;
+}
+
+.xmas-tree-wrap {
+    z-index: 1 !important;
+}
 
