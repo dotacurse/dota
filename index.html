@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>DOTA CURSE — Рулетка Челленджей</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <canvas id="snow-canvas" class="snow-layer"></canvas>
+    <div id="snow-drifts" class="snow-drifts"></div>
+    <div id="garland-bar" class="garland-bar"></div>
+    <div id="xmas-tree-wrap" class="xmas-tree-wrap" title="Нажми, чтобы повесить игрушку на ёлку"></div>
+    <div id="reactions-layer" class="reactions-layer"></div>
+    <div class="top-center-title"><h1>☠️ DOTA CURSE ☠️</h1></div>
+
+    <div class="corner-top-right">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <div id="auth-header-slot"></div>
+            <button class="gear-btn" id="settings-gear-btn" onclick="toggleSettingsMenu()" title="Настройки">⚙️</button>
+        </div>
+        <div id="settings-dropdown" class="settings-dropdown hidden">
+            <div class="settings-drop-title">Настройки сайта</div>
+            <button class="drop-item-btn" id="theme-toggle" onclick="cycleTheme()">🎨 Тема: Киберпанк</button>
+            <button class="drop-item-btn" id="snow-toggle" onclick="toggleSnow()">❄️ Снег: Вкл</button>
+            <button class="drop-item-btn" id="global-sound-toggle" onclick="toggleSound()">🔊 Звук: Вкл</button>
+        </div>
+        <div id="profile-modal" class="profile-modal hidden"></div>
+    </div>
+
+    <div class="corner-top-left home-only">
+        <div class="leaderboard-box" id="leaderboard-box" style="margin-top: 0;">
+            <div class="history-title">🏆 Таблица Славы и Позора</div>
+            <div style="text-align: center; padding: 14px 8px; color: #94a3b8; font-size: 13px; background: rgba(15, 23, 42, 0.45); border-radius: 10px; border: 1px dashed rgba(255, 255, 255, 0.15);">
+                🚧 Скоро...<br><span style="font-size: 11px; opacity: 0.8;">Здесь появится рейтинг тащеров и руинеров</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="screen corner-bottom-right home-only start-hero-card">
+        <div class="start-tag">⚔️ CHALLENGE ROULETTE</div>
+        <p class="start-lead">
+            Испытай удачу перед поиском катки. Выкрути себе или всему отряду <span class="hl-gold">случайного героя</span>, <span class="hl-pink">позицию</span> и <span class="hl-red">жёсткое проклятие</span> на игру.
+        </p>
+        <div class="start-btn-wrap">
+            <button class="btn start-fancy-btn" onclick="goToModes()">
+                <span>⚔️ НАЧАТЬ ИГРУ</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="mode-screen" class="screen hidden">
+            <div class="top-bar"><button class="back-btn" onclick="backToStart()">← На главную</button><div class="mode-badge">Шаг 1 из 2</div></div>
+            <h1 style="font-size: 26px;">Выбери режим игры</h1>
+            <p class="subtitle">От режима зависят правила твоей рулетки</p>
+            <div class="modes-grid">
+                <button class="mode-btn" onclick="selectMode('All Pick')">🔥 All Pick<span class="mode-desc">Классика</span></button>
+                <button class="mode-btn" onclick="selectMode('Turbo')">⚡ Turbo<span class="mode-desc">Быстрый фан</span></button>
+                <button class="mode-btn" onclick="selectMode('Single Draft')">🎲 Single Draft<span class="mode-desc">Выбор из 3 (LP)</span></button>
+                <button class="mode-btn" onclick="selectMode('Ability Draft')">🧬 Ability Draft<span class="mode-desc">Сборные скиллы</span></button>
+            </div>
+        </div>
+
+        <div id="type-screen" class="screen hidden">
+            <div class="top-bar"><button class="back-btn" onclick="backToModes()">← Режим</button><div class="mode-badge" id="type-mode-badge">All Pick</div></div>
+            <h1 style="font-size: 26px;">Как играем?</h1>
+            <p class="subtitle">Шаг 2 из 2</p>
+            <div class="modes-grid">
+                <button class="mode-btn" onclick="selectPlayType('solo')">👤 Соло<span class="mode-desc">Рулетка только для тебя</span></button>
+                <button class="mode-btn" onclick="selectPlayType('party')">👥 Пати<span class="mode-desc">Играть с друзьями (2–5 чел)</span></button>
+            </div>
+        </div>
+
+        <div id="party-mode-screen" class="screen hidden">
+            <div class="top-bar"><button class="back-btn" onclick="backToType()">← Назад</button><div class="mode-badge" id="pm-mode-badge">All Pick • Пати</div></div>
+            <h1 style="font-size: 26px;">Формат пати</h1>
+            <p class="subtitle">Выбери, как будете крутить рулетку</p>
+            <div class="modes-grid">
+                <button class="mode-btn" onclick="selectPartyFormat('offline')">🖥️ Офлайн<span class="mode-desc">Крутить за всех с одного экрана</span></button>
+                <button class="mode-btn" onclick="selectPartyFormat('online')" style="border-color: #38bdf8;">🌐 Онлайн<span class="mode-desc">Создать лобби и пригласить по ссылке</span></button>
+            </div>
+        </div>
+
+        <div id="game-screen" class="screen hidden">
+            <div class="top-bar">
+                <button class="back-btn" onclick="backToType()">← Назад</button>
+                <div class="mode-badge" id="current-mode-badge">All Pick • Соло</div>
+                <button class="sound-btn" id="sound-toggle" onclick="toggleSound()">🔊 Звук</button>
+            </div>
+            <div class="settings-panel">
+                <div class="role-pills" id="role-pills">
+                    <button class="role-pill active" onclick="setFixedRole('random', this)">🎲 Случайная роль</button>
+                    <button class="role-pill" onclick="setFixedRole('Керри', this)">⚔️ Керри</button>
+                    <button class="role-pill" onclick="setFixedRole('Мид', this)">🔥 Мид</button>
+                    <button class="role-pill" onclick="setFixedRole('Тройка', this)">🛡️ Тройка</button>
+                    <button class="role-pill" onclick="setFixedRole('Саппорт', this)">⚡ Саппорт</button>
+                    <button class="role-pill" onclick="setFixedRole('Фулл Саппорт', this)">🔮 Фулл Сап</button>
+                </div>
+                <label class="hardcore-label"><input type="checkbox" id="hardcore-toggle"> 💀 Двойное проклятие (2 дебаффа сразу)</label>
+            </div>
+            <div class="slot-card" id="card-hero"><div class="slot-label">Герой</div><div class="roulette-window" id="win-hero"><div class="roulette-pointer"></div><div class="roulette-track" id="track-hero"></div></div></div>
+            <div class="slot-card" id="card-lane"><div class="slot-label">Позиция</div><div class="roulette-window" id="win-lane"><div class="roulette-pointer"></div><div class="roulette-track" id="track-lane"></div></div></div>
+            <div class="slot-card" id="card-debuff"><div class="slot-label">Проклятие на катку</div><div class="debuff-text" id="debuff">???</div></div>
+            <div><button class="btn" id="spin-btn" onclick="spin()">КРУТИТЬ</button></div>
+            <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+                <button class="risk-btn hidden" id="risk-btn" onclick="riskDebuff()">🎲 РИСКНУТЬ (Снять или x2)</button>
+                <button class="copy-btn hidden" id="copy-btn" onclick="copyResult()">📋 Скопировать для Дискорда</button>
+            </div>
+            <div class="history-box hidden" id="history-box"><div class="history-title">📜 Последние прокрутки (анти-чит)</div><div class="history-list" id="history-list"></div></div>
+        </div>
+
+        <div id="party-screen" class="screen hidden">
+            <div class="top-bar">
+                <button class="back-btn" onclick="backToPartyMode()">← Назад</button>
+                <div class="mode-badge" id="party-mode-badge">All Pick • Офлайн</div>
+                <button class="sound-btn" id="party-sound-toggle" onclick="toggleSound()">🔊 Звук</button>
+            </div>
+            <div class="settings-panel">
+                <div style="font-size: 13px; color: #cbd5e1; margin-bottom: 8px;">Сколько человек в пати?</div>
+                <div class="role-pills" id="party-count-pills">
+                    <button class="role-pill" onclick="setPartyCount(2, this)">2 игрока</button>
+                    <button class="role-pill" onclick="setPartyCount(3, this)">3 игрока</button>
+                    <button class="role-pill" onclick="setPartyCount(4, this)">4 игрока</button>
+                    <button class="role-pill active" onclick="setPartyCount(5, this)">5 игроков (Фулл)</button>
+                </div>
+                <div id="party-inputs" class="party-inputs"></div>
+                <div class="party-toggles">
+                    <label class="hardcore-label"><input type="checkbox" id="party-hardcore-toggle"> 💀 Двойное проклятие</label>
+                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="party-team-toggle"> 👑 Командный челлендж</label>
+                </div>
+            </div>
+            <div id="team-challenge-box" class="team-challenge-card hidden"></div>
+            <div id="party-results" class="party-results"></div>
+            <div><button class="btn" id="party-spin-btn" onclick="spinParty()">КРУТИТЬ НА ВСЕХ</button></div>
+            <div><button class="copy-btn hidden" id="party-copy-btn" onclick="copyPartyResult()">📋 Скопировать всё пати в Дискорд</button></div>
+        </div>
+
+        <div id="online-screen" class="screen hidden"></div>
+    </div>
+
+            <script src="https://jsdelivr.net"></script>
+    <script src="https://jsdelivr.net"></script>
+    <script src="https://jsdelivr.net"></script>
+    <script src="firebase-init.js"></script>
+
+
+    <script src="data.js"></script>
+    <script src="sound.js"></script>
+    <script src="profile.js"></script>
+    <script src="party.js"></script>
+    <script src="lobby.js"></script>
+    <script src="risk.js"></script>
+    <script src="social.js"></script>
+    <script src="wheel.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
