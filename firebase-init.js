@@ -9,9 +9,19 @@ const firebaseConfig = {
     measurementId: "G-5F5L6HXX69"
 };
 
-if (typeof firebase !== "undefined") {
-    firebase.initializeApp(firebaseConfig);
-    window.firebaseAuth = firebase.auth();
-    window.googleProvider = new firebase.auth.GoogleAuthProvider();
-    window.firebaseDB = firebase.database();
+function setupFirebaseServices() {
+    if (typeof firebase !== "undefined" && !window.firebaseDB) {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        window.firebaseAuth = firebase.auth();
+        window.googleProvider = new firebase.auth.GoogleAuthProvider();
+        window.firebaseDB = firebase.database();
+        if (typeof initAuthListener === "function") {
+            initAuthListener();
+        }
+    }
 }
+
+setupFirebaseServices();
+window.addEventListener("load", setupFirebaseServices);
