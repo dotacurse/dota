@@ -1,6 +1,6 @@
 const firebaseConfig = {
     apiKey: "AIzaSyDt9ygGp_yuOTtPmu7PquMYEQOlMjSEG-Q",
-    authDomain: "firebaseapp.com",
+    authDomain: "dota-curse.firebaseapp.com",
     databaseURL: "https://firebasedatabase.app",
     projectId: "dota-curse",
     storageBucket: "dota-curse.firebasestorage.app",
