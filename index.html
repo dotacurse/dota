@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <title>DOTA CURSE — Рулетка Челленджей</title>
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-layer"></canvas>
-     <div id="reactions-layer" class="reactions-layer"></div>
+    <div id="reactions-layer" class="reactions-layer"></div>
     <div class="top-center-title"><h1>☠️ DOTA CURSE ☠️</h1></div>
 
     <div class="corner-top-right">
@@ -97,8 +97,26 @@
             <div class="slot-card" id="card-hero"><div class="slot-label">Герой</div><div class="roulette-window" id="win-hero"><div class="roulette-pointer"></div><div class="roulette-track" id="track-hero"></div></div></div>
             <div class="slot-card" id="card-lane"><div class="slot-label">Позиция</div><div class="roulette-window" id="win-lane"><div class="roulette-pointer"></div><div class="roulette-track" id="track-lane"></div></div></div>
             <div class="slot-card" id="card-debuff"><div class="slot-label">Проклятие на катку</div><div class="debuff-text" id="debuff">???</div></div>
+
             <div><button class="btn" id="spin-btn" onclick="spin()">КРУТИТЬ</button></div>
-            <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+
+            <div id="contract-actions" class="hidden" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px;">
+                <button class="btn" style="background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 0 18px rgba(34, 197, 94, 0.4); margin: 0;" onclick="acceptContract()">✅ ПРИНЯТЬ ВЫЗОВ</button>
+                <button class="risk-btn" style="border-color: #f87171; color: #fca5a5;" onclick="skipContract()">⏭️ СКИПНУТЬ (+1 скип)</button>
+            </div>
+
+            <div id="active-contract-box" class="hidden" style="background: rgba(15, 23, 42, 0.85); border: 1px solid #f59e0b; border-radius: 14px; padding: 14px; margin-top: 12px; text-align: center;">
+                <div style="color: #fbbf24; font-weight: 800; font-size: 14px; margin-bottom: 6px;">⚔️ КОНТРАКТ ПРИНЯТ! Предъяви Match ID после катки:</div>
+                <div id="active-contract-info" style="color: #e2e8f0; font-size: 13px; margin-bottom: 10px;"></div>
+                <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                    <input type="text" id="contract-match-input" class="party-input" style="max-width: 210px;" maxlength="15" placeholder="Вставь Match ID (10 цифр)">
+                    <button class="btn" id="contract-verify-btn" style="margin: 0; padding: 10px 18px; font-size: 14px;" onclick="submitContractMatch()">🔍 Проверить игру</button>
+                </div>
+                <div id="contract-status-msg" style="font-size: 12px; margin-top: 8px;"></div>
+                <button onclick="skipContract()" style="background: transparent; border: none; color: #94a3b8; text-decoration: underline; font-size: 12px; margin-top: 8px; cursor: pointer;">Сдаться и скипнуть контракт (+1 скип)</button>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px;">
                 <button class="risk-btn hidden" id="risk-btn" onclick="riskDebuff()">🎲 РИСКНУТЬ (Снять или x2)</button>
                 <button class="copy-btn hidden" id="copy-btn" onclick="copyResult()">📋 Скопировать для Дискорда</button>
             </div>
@@ -137,16 +155,16 @@
     <script src="firebase-app-compat.js"></script>
     <script src="firebase-auth-compat.js"></script>
     <script src="firebase-database-compat.js"></script>
-    <script src="firebase-init.js?v=19"></script>
+    <script src="firebase-init.js?v=21"></script>
 
-    <script src="data.js?v=19"></script>
-    <script src="sound.js?v=19"></script>
-    <script src="party.js?v=19"></script>
-    <script src="lobby.js?v=19"></script>
-    <script src="risk.js?v=19"></script>
-    <script src="social.js?v=19"></script>
-    <script src="wheel.js?v=19"></script>
-    <script src="script.js?v=19"></script>
-    <script src="profile.js?v=20"></script>
+    <script src="data.js?v=21"></script>
+    <script src="sound.js?v=21"></script>
+    <script src="party.js?v=21"></script>
+    <script src="lobby.js?v=21"></script>
+    <script src="risk.js?v=21"></script>
+    <script src="social.js?v=21"></script>
+    <script src="wheel.js?v=21"></script>
+    <script src="script.js?v=21"></script>
+    <script src="profile.js?v=21"></script>
 </body>
 </html>

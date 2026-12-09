@@ -1,27 +1,3 @@
-const SITE_SECRET_PASS = "12780";
-
-function initSiteLock() {
-    const overlay = document.getElementById("site-lock-overlay");
-    if (!overlay) return;
-    if (localStorage.getItem("dotaCurseUnlocked") === SITE_SECRET_PASS) {
-        overlay.remove();
-    }
-}
-
-function checkSiteLock() {
-    const inp = document.getElementById("site-lock-input");
-    const err = document.getElementById("site-lock-err");
-    if (!inp) return;
-    if (inp.value === SITE_SECRET_PASS) {
-        localStorage.setItem("dotaCurseUnlocked", SITE_SECRET_PASS);
-        const overlay = document.getElementById("site-lock-overlay");
-        if (overlay) overlay.remove();
-    } else if (err) {
-        err.style.display = "block";
-    }
-}
-
-initSiteLock();
 let selectedMode = "All Pick";
 let fixedRole = "random";
 let lastResultText = "";
@@ -97,8 +73,12 @@ function selectPlayType(type) {
         document.getElementById("spin-btn").innerText = "КРУТИТЬ";
         document.getElementById("copy-btn").classList.add("hidden");
         document.getElementById("risk-btn").classList.add("hidden");
+        const contractActions = document.getElementById("contract-actions");
+        if (contractActions) contractActions.classList.add("hidden");
+
         ["card-hero", "card-lane", "card-debuff"].forEach(id => document.getElementById(id).classList.remove("winner", "lucky", "cursed-x2"));
         showScreen("game-screen");
+        if (typeof renderActiveContractState === "function") renderActiveContractState();
         renderHistory();
     } else {
         document.getElementById("pm-mode-badge").innerText = `${selectedMode} • Пати`;
@@ -139,9 +119,6 @@ function setFixedRole(roleName, btnEl) {
 }
 
 function saveToHistory(heroName, laneName, debuffList) {
-    if (typeof recordSpinStat === "function") {
-        recordSpinStat();
-    }
     const history = JSON.parse(localStorage.getItem("dotaCurseHistory") || "[]");
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     history.unshift({ time, mode: selectedMode, hero: heroName, lane: laneName, debuffs: debuffList });
@@ -153,6 +130,7 @@ function saveToHistory(heroName, laneName, debuffList) {
 function renderHistory() {
     const history = JSON.parse(localStorage.getItem("dotaCurseHistory") || "[]");
     const box = document.getElementById("history-box");
+    if (!box) return;
     if (history.length === 0) return box.classList.add("hidden");
     box.classList.remove("hidden");
     document.getElementById("history-list").innerHTML = history.map(item => {

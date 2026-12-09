@@ -101,63 +101,6 @@ function saveProfileSettings() {
         setTimeout(() => { btn.innerText = "💾 Сохранить профиль"; }, 1800);
     }
 }
-
-async function verifyDotaMatch() {
-    const db = getProfileDb();
-    if (!currentUser || !db) return alert("Сначала войди в аккаунт!");
-    const steamId = (document.getElementById("profile-steam-input").value || userSteamId).trim().replace(/\D/g, "");
-    const matchId = document.getElementById("profile-match-input").value.trim().replace(/\D/g, "");
-    const statusEl = document.getElementById("match-verify-status");
-    const btn = document.getElementById("verify-match-btn");
-
-    if (!steamId) return alert("Сначала впиши свой Steam ID32 и нажми Сохранить!");
-    if (matchId.length < 8) return alert("Введи корректный ID матча (обычно 10 цифр)!");
-
-    btn.disabled = true;
-    statusEl.style.color = "#38bdf8";
-    statusEl.innerText = "⏳ Проверяем матч через OpenDota...";
-
-    try {
-        const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
-        if (usedSnap.exists()) throw new Error("Этот Match ID уже был засчитан ранее!");
-
-        const host = "api." + "opendota.com";
-        const res = await fetch("https://" + host + "/api/matches/" + matchId);
-        if (!res.ok) throw new Error("Матч не найден (проверь ID или открой историю матчей в Доте).");
-        const match = await res.json();
-
-        const player = (match.players || []).find(p => String(p.account_id) === String(steamId));
-        if (!player) throw new Error("Твой Steam ID не найден среди игроков этого матча!");
-
-        const isRadiant = player.player_slot < 128;
-        const isWin = (isRadiant && match.radiant_win) || (!isRadiant && !match.radiant_win);
-
-        await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, win: isWin, at: Date.now() });
-
-        const userRef = db.ref("users/" + currentUser.uid);
-        const uSnap = await userRef.once("value");
-        const uData = uSnap.val() || {};
-
-        await userRef.update({
-            nickname: getDisplayNick(),
-            steamId: steamId,
-            games: (uData.games || 0) + 1,
-            wins: (uData.wins || 0) + (isWin ? 1 : 0),
-            losses: (uData.losses || 0) + (isWin ? 0 : 1)
-        });
-
-        playFinalFanfare();
-        statusEl.style.color = isWin ? "#4ade80" : "#f87171";
-        statusEl.innerText = isWin ? "✅ Победа подтверждена! (+1 к играм и победам)" : "💀 Поражение подтверждено! (+1 к играм и лузам)";
-        document.getElementById("profile-match-input").value = "";
-        renderProfileModalContent();
-    } catch (e) {
-        statusEl.style.color = "#f87171";
-        statusEl.innerText = "❌ " + e.message;
-    } finally {
-        btn.disabled = false;
-    }
-}
 function renderProfileModalContent() {
     const modal = document.getElementById("profile-modal");
     if (!modal || !currentUser) return;
@@ -181,19 +124,11 @@ function renderProfileModalContent() {
             <button id="profile-nick-save-btn" class="profile-nick-save" style="width:100%;" onclick="saveProfileSettings()">💾 Сохранить профиль</button>
         </div>
 
-        <div class="profile-stats-grid" id="profile-dota-stats">
-            <div class="p-stat-card"><span class="p-stat-val" id="st-games">0</span><span class="p-stat-lbl">Сыграно</span></div>
+        <div class="profile-stats-grid" style="grid-template-columns: repeat(4, 1fr); gap: 6px;">
+            <div class="p-stat-card"><span class="p-stat-val" id="st-games">0</span><span class="p-stat-lbl">Игр</span></div>
             <div class="p-stat-card"><span class="p-stat-val" id="st-wins" style="color:#4ade80;">0</span><span class="p-stat-lbl">Побед</span></div>
-            <div class="p-stat-card"><span class="p-stat-val" id="st-losses" style="color:#f87171;">0</span><span class="p-stat-lbl">Поражений</span></div>
-        </div>
-
-        <div class="profile-nick-box" style="margin-top:0;margin-bottom:10px;">
-            <label class="profile-nick-label">Засчитать катку по ID матча (OpenDota)</label>
-            <div class="profile-nick-row">
-                <input type="text" id="profile-match-input" class="profile-nick-input" maxlength="15" placeholder="Match ID (10 цифр)">
-                <button id="verify-match-btn" class="profile-nick-save" onclick="verifyDotaMatch()">Проверить</button>
-            </div>
-            <div id="match-verify-status" style="font-size:11px;margin-top:6px;color:#94a3b8;"></div>
+            <div class="p-stat-card"><span class="p-stat-val" id="st-losses" style="color:#f87171;">0</span><span class="p-stat-lbl">Лузов</span></div>
+            <div class="p-stat-card"><span class="p-stat-val" id="st-skips" style="color:#fbbf24;">0</span><span class="p-stat-lbl">Скипов</span></div>
         </div>
 
         <button class="logout-btn" onclick="logoutGoogle()">🚪 Выйти из аккаунта</button>
@@ -206,6 +141,7 @@ function renderProfileModalContent() {
             if (document.getElementById("st-games")) document.getElementById("st-games").innerText = d.games || 0;
             if (document.getElementById("st-wins")) document.getElementById("st-wins").innerText = d.wins || 0;
             if (document.getElementById("st-losses")) document.getElementById("st-losses").innerText = d.losses || 0;
+            if (document.getElementById("st-skips")) document.getElementById("st-skips").innerText = d.skips || 0;
         });
     }
 }
@@ -225,7 +161,7 @@ function initLeaderboardListener() {
         const top5 = rows.slice(0, 5);
 
         if (top5.length === 0) {
-            listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Сдай первый Match ID в профиле!</div>`;
+            listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Прими вызов и сдай первый Match ID!</div>`;
             return;
         }
 
