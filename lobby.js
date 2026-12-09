@@ -3,6 +3,7 @@ let currentPlayerId = null;
 let isRoomHost = false;
 let roomRef = null;
 let lastLobbyResultText = "";
+let lastHandledSpinId = 0;
 
 function getLobbyDb() {
     if (window.firebaseDB) return window.firebaseDB;
@@ -13,24 +14,25 @@ function getLobbyDb() {
     return null;
 }
 
-function getDefaultNick() {
-    if (typeof getDisplayNick === "function") return getDisplayNick();
-    return localStorage.getItem("dotaCurseCustomNick") || "";
+function getLobbyPlayerName() {
+    if (typeof getDisplayNick === "function") {
+        const n = getDisplayNick();
+        if (n && n !== "Игрок") return n;
+    }
+    const saved = localStorage.getItem("dotaCurseCustomNick");
+    if (saved && saved.trim()) return saved.trim();
+    return "Игрок #" + Math.floor(100 + Math.random() * 899);
 }
 
 function toggleLobbyPassInput() {
     const chk = document.getElementById("lobby-pass-toggle");
     const box = document.getElementById("lobby-pass-box");
-    if (chk && box) {
-        if (chk.checked) box.classList.remove("hidden");
-        else box.classList.add("hidden");
-    }
+    if (chk && box) box.classList.toggle("hidden", !chk.checked);
 }
 
 function initOnlineScreenHTML() {
     const screen = document.getElementById("online-screen");
     if (!screen) return;
-    const savedNick = getDefaultNick();
 
     screen.innerHTML = `
         <div class="top-bar">
@@ -41,11 +43,9 @@ function initOnlineScreenHTML() {
 
         <div id="lobby-setup-view">
             <h1 style="font-size: 26px;">Онлайн-лобби</h1>
-            <p class="subtitle">Создай комнату для друзей или зайди по коду</p>
+            <p class="subtitle">Ник берётся из твоего профиля</p>
             <div class="settings-panel" style="display: flex; flex-direction: column; gap: 12px;">
-                <input type="text" id="online-nick-input" class="party-input" placeholder="Твой ник в лобби" value="${savedNick}">
-                
-                <div style="background: rgba(15, 23, 42, 0.55); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); text-align: left;">
+                <div style="background: rgba(15, 23, 42, 0.55); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
                     <label class="hardcore-label" style="margin: 0; justify-content: space-between; width: 100%;">
                         <span>🔒 Защитить комнату паролем</span>
                         <input type="checkbox" id="lobby-pass-toggle" onchange="toggleLobbyPassInput()">
@@ -55,14 +55,14 @@ function initOnlineScreenHTML() {
                     </div>
                 </div>
 
-                <button class="btn" style="width: 100%; margin: 0;" onclick="createOnlineRoom()">✨ Создать комнату</button>
+                <button class="btn" id="create-room-btn" style="width: 100%; margin: 0;" onclick="createOnlineRoom()">✨ Создать комнату</button>
 
                 <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; gap: 8px;">
                         <input type="text" id="lobby-code-input" class="party-input" placeholder="Код комнаты (напр. X7K9)" style="text-transform: uppercase;">
                         <button class="copy-btn" style="margin: 0; white-space: nowrap;" onclick="joinOnlineRoom()">Войти</button>
                     </div>
-                    <input type="text" id="lobby-join-pass" class="party-input" placeholder="Пароль (если комната закрыта)">
+                    <input type="text" id="lobby-join-pass" class="party-input" placeholder="Пароль (если комната с паролем)">
                 </div>
             </div>
         </div>
@@ -106,16 +106,16 @@ function generateCode() {
 
 function createOnlineRoom() {
     const db = getLobbyDb();
-    if (!db) return alert("Firebase не успел загрузиться — обнови страницу (Ctrl + F5).");
+    if (!db) return alert("Firebase не загрузился — обнови страницу (Ctrl + F5).");
 
-    const nick = document.getElementById("online-nick-input").value.trim() || "Хост";
     const usePass = document.getElementById("lobby-pass-toggle").checked;
     const password = usePass ? document.getElementById("lobby-create-pass").value.trim() : "";
+    if (usePass && !password) return alert("Введи пароль или выключи галочку защиты паролем!");
 
-    if (usePass && !password) {
-        return alert("Введи пароль или выключи галочку защиты паролем!");
-    }
+    const btn = document.getElementById("create-room-btn");
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Создаём комнату..."; }
 
+    const nick = getLobbyPlayerName();
     const code = generateCode();
     currentRoomCode = code;
     currentPlayerId = "p_" + Date.now() + "_" + Math.floor(Math.random() * 999);
@@ -127,33 +127,30 @@ function createOnlineRoom() {
         password: password,
         status: "waiting",
         spinId: 0,
-        players: {
-            [currentPlayerId]: { name: nick, isHost: true, joinedAt: Date.now() }
-        }
+        players: { [currentPlayerId]: { name: nick, isHost: true, joinedAt: Date.now() } }
     }).then(() => {
+        if (btn) { btn.disabled = false; btn.innerText = "✨ Создать комнату"; }
         roomRef.child("players/" + currentPlayerId).onDisconnect().remove();
         enterRoomUI(code, password);
-    }).catch(err => alert("Ошибка Firebase: " + err.message));
+    }).catch(err => {
+        if (btn) { btn.disabled = false; btn.innerText = "✨ Создать комнату"; }
+        alert("Ошибка базы данных: " + err.message + "\nПроверь правила Realtime Database в Firebase!");
+    });
 }
-
 function joinOnlineRoom() {
     const db = getLobbyDb();
-    if (!db) return alert("Firebase не успел загрузиться — обнови страницу (Ctrl + F5).");
+    if (!db) return alert("Firebase не загрузился — обнови страницу (Ctrl + F5).");
 
     const code = document.getElementById("lobby-code-input").value.trim().toUpperCase();
-    const nick = document.getElementById("online-nick-input").value.trim() || "Игрок";
     const enteredPass = document.getElementById("lobby-join-pass").value.trim();
-
     if (code.length < 4) return alert("Введи 4-значный код комнаты!");
 
+    const nick = getLobbyPlayerName();
     const targetRef = db.ref("rooms/" + code);
     targetRef.once("value").then(snap => {
-        if (!snap.exists()) return alert("Комната с кодом " + code + " не найдена!");
+        if (!snap.exists()) return alert("Комната " + code + " не найдена!");
         const data = snap.val();
-
-        if (data.password && data.password !== enteredPass) {
-            return alert("🔒 Неверный пароль от комнаты!");
-        }
+        if (data.password && data.password !== enteredPass) return alert("🔒 Неверный пароль от комнаты!");
 
         const players = data.players || {};
         if (Object.keys(players).length >= 5) return alert("В комнате уже максимум (5 игроков)!");
@@ -164,15 +161,12 @@ function joinOnlineRoom() {
         selectedMode = data.mode || "All Pick";
         roomRef = targetRef;
 
-        roomRef.child("players/" + currentPlayerId).set({
-            name: nick, isHost: false, joinedAt: Date.now()
-        }).then(() => {
+        roomRef.child("players/" + currentPlayerId).set({ name: nick, isHost: false, joinedAt: Date.now() }).then(() => {
             roomRef.child("players/" + currentPlayerId).onDisconnect().remove();
             enterRoomUI(code, data.password || "");
         });
     }).catch(err => alert("Ошибка подключения: " + err.message));
 }
-let lastHandledSpinId = 0;
 
 function enterRoomUI(code, password) {
     playSlotWin();
@@ -192,9 +186,7 @@ function enterRoomUI(code, password) {
         const data = snap.val();
         if (!data) return;
 
-        const playersObj = data.players || {};
-        const playersArr = Object.entries(playersObj).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
-
+        const playersArr = Object.entries(data.players || {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
         document.getElementById("lobby-players-list").innerHTML = playersArr.map(([id, p]) => `
             <div class="lobby-player-chip">
                 <span>👤 ${p.name}</span>
@@ -212,10 +204,8 @@ function enterRoomUI(code, password) {
 function startOnlineSpin() {
     if (!isRoomHost || !roomRef) return;
     roomRef.child("players").once("value").then(snap => {
-        const playersObj = snap.val() || {};
-        const playersArr = Object.entries(playersObj).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+        const playersArr = Object.entries(snap.val() || {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
         const count = playersArr.length;
-
         const isHardcore = document.getElementById("online-hardcore-toggle").checked;
         const isTeam = document.getElementById("online-team-toggle").checked;
         const teamRule = isTeam ? getRandom(teamChallenges) : null;
@@ -226,23 +216,16 @@ function startOnlineSpin() {
         const results = playersArr.map(([id, p], i) => {
             const role = uniqueLanes[i];
             const hero = uniqueHeroes[i];
-            const debuffs = pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore);
-            return { name: p.name, role, hero, debuffs };
+            return { name: p.name, role, hero, debuffs: pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore) };
         });
 
-        roomRef.update({
-            status: "spinning",
-            spinId: Date.now(),
-            teamRule: teamRule,
-            results: results
-        });
+        roomRef.update({ status: "spinning", spinId: Date.now(), teamRule, results });
     });
 }
 
 function runSyncedOnlineRoulette(results, teamRule, mode) {
     initAudio();
     window.isSpinning = true;
-
     const resultsBox = document.getElementById("online-results");
     const teamBox = document.getElementById("online-team-challenge");
     const copyBtn = document.getElementById("online-copy-btn");
@@ -264,7 +247,6 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
 
     const lines = [`☠️ DOTA CURSE ОНЛАЙН (${mode}):`];
     if (teamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${teamRule}`);
-
     resultsBox.innerHTML = "";
     let finished = 0;
 
@@ -276,29 +258,21 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
                 <span>👤 ${res.name}</span>
                 <span class="party-card-role" id="on-role-${i}">🎲 Крутим роль...</span>
             </div>
-            ${withHero ? `
-            <div class="roulette-window" id="on-win-${i}" style="margin: 8px 0;">
-                <div class="roulette-pointer"></div>
-                <div class="roulette-track" id="on-track-${i}"></div>
-            </div>` : ""}
+            ${withHero ? `<div class="roulette-window" id="on-win-${i}" style="margin: 8px 0;"><div class="roulette-pointer"></div><div class="roulette-track" id="on-track-${i}"></div></div>` : ""}
             <div class="party-card-debuff" id="on-debuff-${i}" style="color: #94a3b8;">⏳ Ожидаем проклятие...</div>
         `;
         resultsBox.appendChild(card);
 
         const duration = 2600 + i * 500;
-
         if (withHero) {
             const winBox = document.getElementById(`on-win-${i}`);
             const track = document.getElementById(`on-track-${i}`);
             const winIndex = 48 + i * 3;
-
             for (let j = 0; j < winIndex + 8; j++) {
-                const item = (j === winIndex) ? res.hero : getRandom(heroes);
-                const el = createCardElement(item, true);
+                const el = createCardElement(j === winIndex ? res.hero : getRandom(heroes), true);
                 if (j === winIndex) el.id = `on-winner-${i}`;
                 track.appendChild(el);
             }
-
             const centerOffset = (winBox.offsetWidth / 2) - 65 - 10;
             const targetX = -(winIndex * 140 - centerOffset + (Math.floor(Math.random() * 26) - 13));
             void track.offsetWidth;
@@ -315,9 +289,7 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
             card.classList.add("winner");
             playSlotWin();
 
-            const heroText = withHero ? `${res.hero.name} • ` : "";
-            lines[i + (teamRule ? 2 : 1)] = `• ${res.name}: ${heroText}${res.role.name} — ${res.debuffs.join(" + ")}`;
-
+            lines[i + (teamRule ? 2 : 1)] = `• ${res.name}: ${withHero ? res.hero.name + " • " : ""}${res.role.name} — ${res.debuffs.join(" + ")}`;
             if (++finished === results.length) {
                 playFinalFanfare();
                 if (typeof recordSpinStat === "function") recordSpinStat();
@@ -336,8 +308,7 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
 
 function copyInviteLink() {
     if (!currentRoomCode) return;
-    const url = window.location.origin + window.location.pathname + "?room=" + currentRoomCode;
-    navigator.clipboard.writeText(url).then(() => {
+    navigator.clipboard.writeText(window.location.origin + window.location.pathname + "?room=" + currentRoomCode).then(() => {
         const btn = document.getElementById("copy-invite-btn");
         btn.innerText = "✅ Ссылка скопирована!";
         setTimeout(() => { btn.innerText = "🔗 Ссылка-приглашение"; }, 2500);
