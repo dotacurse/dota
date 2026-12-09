@@ -1,6 +1,7 @@
 let currentUser = null;
 let customNickname = localStorage.getItem("dotaCurseCustomNick") || "";
 let userSteamId = localStorage.getItem("dotaCurseSteamId") || "";
+let currentLeaderboardTab = "games"; // "games" или "mmr"
 
 function getDisplayNick() {
     if (customNickname.trim()) return customNickname.trim();
@@ -101,6 +102,18 @@ function saveProfileSettings() {
         setTimeout(() => { btn.innerText = "💾 Сохранить профиль"; }, 1800);
     }
 }
+
+function switchLeaderboardTab(tab) {
+    playTick();
+    currentLeaderboardTab = tab;
+    const btnGames = document.getElementById("lb-tab-games");
+    const btnMmr = document.getElementById("lb-tab-mmr");
+    if (btnGames) btnGames.classList.toggle("active", tab === "games");
+    if (btnMmr) btnMmr.classList.toggle("active", tab === "mmr");
+    renderLeaderboardFromCache();
+}
+let cachedUsersList = [];
+
 function renderProfileModalContent() {
     const modal = document.getElementById("profile-modal");
     if (!modal || !currentUser) return;
@@ -115,6 +128,10 @@ function renderProfileModalContent() {
                 <div class="profile-name">${nick}</div>
                 <div class="profile-email">${currentUser.email || ""}</div>
             </div>
+        </div>
+
+        <div id="profile-rank-banner" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);font-size:12px;color:#fde047;text-align:center;font-weight:700;">
+            ⏳ Загрузка звания...
         </div>
 
         <div class="profile-nick-box">
@@ -142,36 +159,78 @@ function renderProfileModalContent() {
             if (document.getElementById("st-wins")) document.getElementById("st-wins").innerText = d.wins || 0;
             if (document.getElementById("st-losses")) document.getElementById("st-losses").innerText = d.losses || 0;
             if (document.getElementById("st-skips")) document.getElementById("st-skips").innerText = d.skips || 0;
+
+            const banner = document.getElementById("profile-rank-banner");
+            if (banner) {
+                if (d.isCalibrated) {
+                    const mmr = d.mmr || 0;
+                    const rank = typeof getRankByMMR === "function" ? getRankByMMR(mmr) : { icon: "🏆", name: "Игрок" };
+                    banner.innerHTML = `${rank.icon} ${rank.name} • <span style="color:#fff;">${mmr} MMR</span>`;
+                } else {
+                    const cal = d.calGames || 0;
+                    banner.innerHTML = `🎯 Калибровка: <span style="color:#fff;">${cal} / 10</span> рейтинговых игр`;
+                }
+            }
         });
     }
 }
 
-function initLeaderboardListener() {
+function renderLeaderboardFromCache() {
     const listEl = document.getElementById("leaderboard-list");
-    const db = getProfileDb();
-    if (!listEl || !db) return;
+    if (!listEl) return;
 
-    db.ref("users").on("value", snap => {
-        const rows = [];
-        snap.forEach(child => {
-            const val = child.val();
-            if (val && (val.games || 0) > 0) rows.push(val);
-        });
-        rows.sort((a, b) => (b.games || 0) - (a.games || 0));
-        const top5 = rows.slice(0, 5);
+    const medals = ["🥇", "🥈", "🥉", "4.", "5."];
+
+    if (currentLeaderboardTab === "mmr") {
+        const rankedUsers = cachedUsersList.filter(u => u.isCalibrated && (u.mmr || 0) > 0);
+        rankedUsers.sort((a, b) => (b.mmr || 0) - (a.mmr || 0));
+        const top5 = rankedUsers.slice(0, 5);
+
+        if (top5.length === 0) {
+            listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока никто не прошёл калибровку (10 рейтинговых игр).</div>`;
+            return;
+        }
+
+        listEl.innerHTML = top5.map((u, idx) => {
+            const rank = typeof getRankByMMR === "function" ? getRankByMMR(u.mmr || 0) : { icon: "🏆", name: "" };
+            return `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.18);">
+                    <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;">${medals[idx]} ${u.nickname || "Игрок"}</span>
+                    <span style="color:#fde047;font-weight:800;font-size:12px;">${rank.icon} ${u.mmr} MMR</span>
+                </div>
+            `;
+        }).join("");
+    } else {
+        const activeUsers = cachedUsersList.filter(u => (u.games || 0) > 0);
+        activeUsers.sort((a, b) => (b.games || 0) - (a.games || 0));
+        const top5 = activeUsers.slice(0, 5);
 
         if (top5.length === 0) {
             listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Прими вызов и сдай первый Match ID!</div>`;
             return;
         }
 
-        const medals = ["🥇", "🥈", "🥉", "4.", "5."];
         listEl.innerHTML = top5.map((u, idx) => `
             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
                 <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;">${medals[idx]} ${u.nickname || "Игрок"}</span>
                 <span style="color:#38bdf8;font-weight:800;font-size:12px;">⚔️ ${u.games} игр</span>
             </div>
         `).join("");
+    }
+}
+
+function initLeaderboardListener() {
+    const db = getProfileDb();
+    if (!db) return;
+
+    db.ref("users").on("value", snap => {
+        const rows = [];
+        snap.forEach(child => {
+            const val = child.val();
+            if (val) rows.push(val);
+        });
+        cachedUsersList = rows;
+        renderLeaderboardFromCache();
     });
 }
 

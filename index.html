@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>DOTA CURSE — Рулетка Челленджей</title>
-    <link rel="stylesheet" href="style.css?v=21">
+    <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-layer"></canvas>
@@ -26,7 +26,10 @@
 
     <div class="corner-top-left home-only">
         <div class="leaderboard-box" id="leaderboard-box" style="margin-top: 0;">
-            <div class="history-title">🔥 Топ по каткам с проклятием</div>
+            <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+                <button id="lb-tab-games" class="role-pill active" style="flex: 1; padding: 6px 8px; font-size: 12px;" onclick="switchLeaderboardTab('games')">⚔️ По каткам</button>
+                <button id="lb-tab-mmr" class="role-pill" style="flex: 1; padding: 6px 8px; font-size: 12px;" onclick="switchLeaderboardTab('mmr')">🏆 Рейтинг MMR</button>
+            </div>
             <div id="leaderboard-list" style="display: flex; flex-direction: column; gap: 6px; font-size: 13px;">
                 <div style="color: #94a3b8; text-align: center; padding: 10px;">⏳ Загрузка рейтинга...</div>
             </div>
@@ -39,15 +42,25 @@
             Испытай удачу перед поиском катки. Выкрути себе или всему отряду <span class="hl-gold">случайного героя</span>, <span class="hl-pink">позицию</span> и <span class="hl-red">жёсткое проклятие</span> на игру.
         </p>
         <div class="start-btn-wrap">
-            <button class="btn start-fancy-btn" onclick="goToModes()">
+            <button class="btn start-fancy-btn" onclick="goToCategory()">
                 <span>⚔️ НАЧАТЬ ИГРУ</span>
             </button>
         </div>
     </div>
 
     <div class="container">
+        <div id="category-screen" class="screen hidden">
+            <div class="top-bar"><button class="back-btn" onclick="backToStart()">← На главную</button><div class="mode-badge">Шаг 1 из 3</div></div>
+            <h1 style="font-size: 26px;">Тип игры</h1>
+            <p class="subtitle">В рейтинге идёт калибровка 10 игр и борьба за MMR</p>
+            <div class="modes-grid">
+                <button class="mode-btn" onclick="selectGameCategory('normal')">🔥 Обычный<span class="mode-desc">Классическая рулетка без риска потерять MMR</span></button>
+                <button class="mode-btn" onclick="selectGameCategory('ranked')" style="border-color: #fbbf24;">🏆 Рейтинговый<span class="mode-desc">Калибровка 10 игр, звания, +40 / -25 MMR</span></button>
+            </div>
+        </div>
+
         <div id="mode-screen" class="screen hidden">
-            <div class="top-bar"><button class="back-btn" onclick="backToStart()">← На главную</button><div class="mode-badge">Шаг 1 из 2</div></div>
+            <div class="top-bar"><button class="back-btn" onclick="backToCategory()">← Тип игры</button><div class="mode-badge" id="mode-cat-badge">Шаг 2 из 3</div></div>
             <h1 style="font-size: 26px;">Выбери режим игры</h1>
             <p class="subtitle">От режима зависят правила твоей рулетки</p>
             <div class="modes-grid">
@@ -61,7 +74,7 @@
         <div id="type-screen" class="screen hidden">
             <div class="top-bar"><button class="back-btn" onclick="backToModes()">← Режим</button><div class="mode-badge" id="type-mode-badge">All Pick</div></div>
             <h1 style="font-size: 26px;">Как играем?</h1>
-            <p class="subtitle">Шаг 2 из 2</p>
+            <p class="subtitle">Шаг 3 из 3</p>
             <div class="modes-grid">
                 <button class="mode-btn" onclick="selectPlayType('solo')">👤 Соло<span class="mode-desc">Рулетка только для тебя</span></button>
                 <button class="mode-btn" onclick="selectPlayType('party')">👥 Пати<span class="mode-desc">Играть с друзьями (2–5 чел)</span></button>
@@ -92,7 +105,11 @@
                     <button class="role-pill" onclick="setFixedRole('Саппорт', this)">⚡ Саппорт</button>
                     <button class="role-pill" onclick="setFixedRole('Фулл Саппорт', this)">🔮 Фулл Сап</button>
                 </div>
-                <label class="hardcore-label"><input type="checkbox" id="hardcore-toggle"> 💀 Двойное проклятие (2 дебаффа сразу)</label>
+                <label class="hardcore-label"><input type="checkbox" id="hardcore-toggle"> 💀 Двойное проклятие (+10 / -5 MMR в рейтинге)</label>
+                <label class="hardcore-label" id="solo-daily-label" style="color: #fde047; margin-top: 6px;">
+                    <input type="checkbox" id="daily-curse-toggle"> ⚡ Проклятие дня (Дабл-рейтинг: +80 / -50 MMR • 1 раз в день)
+                </label>
+                <div id="solo-daily-preview" style="font-size: 11px; color: #cbd5e1; margin-top: 4px; text-align: left; padding-left: 4px;"></div>
             </div>
             <div class="slot-card" id="card-hero"><div class="slot-label">Герой</div><div class="roulette-window" id="win-hero"><div class="roulette-pointer"></div><div class="roulette-track" id="track-hero"></div></div></div>
             <div class="slot-card" id="card-lane"><div class="slot-label">Позиция</div><div class="roulette-window" id="win-lane"><div class="roulette-pointer"></div><div class="roulette-track" id="track-lane"></div></div></div>
@@ -139,8 +156,8 @@
                 </div>
                 <div id="party-inputs" class="party-inputs"></div>
                 <div class="party-toggles">
-                    <label class="hardcore-label"><input type="checkbox" id="party-hardcore-toggle"> 💀 Двойное проклятие</label>
-                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="party-team-toggle"> 👑 Командный челлендж</label>
+                    <label class="hardcore-label"><input type="checkbox" id="party-hardcore-toggle"> 💀 Двойное проклятие (+10 / -5 MMR)</label>
+                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="party-team-toggle"> 👑 Командный челлендж (+15 / -10 MMR)</label>
                 </div>
             </div>
             <div id="team-challenge-box" class="team-challenge-card hidden"></div>
@@ -152,19 +169,19 @@
         <div id="online-screen" class="screen hidden"></div>
     </div>
 
-    <script src="firebase-app-compat.js"></script>
+        <script src="firebase-app-compat.js"></script>
     <script src="firebase-auth-compat.js"></script>
     <script src="firebase-database-compat.js"></script>
-    <script src="firebase-init.js?v=21"></script>
+    <script src="firebase-init.js?v=27"></script>
 
-    <script src="data.js?v=21"></script>
-    <script src="sound.js?v=21"></script>
-    <script src="party.js?v=21"></script>
-    <script src="lobby.js?v=25"></script>
-    <script src="risk.js?v=21"></script>
-    <script src="social.js?v=21"></script>
-    <script src="wheel.js?v=25"></script>
-    <script src="script.js?v=21"></script>
-    <script src="profile.js?v=21"></script>
+    <script src="data.js?v=27"></script>
+    <script src="sound.js?v=27"></script>
+    <script src="party.js?v=27"></script>
+    <script src="lobby.js?v=27"></script>
+    <script src="risk.js?v=27"></script>
+    <script src="social.js?v=27"></script>
+    <script src="wheel.js?v=27"></script>
+    <script src="script.js?v=27"></script>
+    <script src="profile.js?v=27"></script>
 </body>
 </html>

@@ -137,3 +137,46 @@ const teamChallenges = [
     "Все 5 игроков собирают Blade Mail и жмут его одновременно в каждой драке!",
     "Ультра-агрессия: после 15-й минуты команде запрещено фармить свой лес — только вражеская половина!"
 ];
+// === РЕЙТИНГОВЫЙ СЕЗОН И ПРОКЛЯТИЕ ДНЯ ===
+const dailyCursesList = [
+    "Ни одного слова в голосовой и текстовый чат до падения трона (только колесо чата)",
+    "Не покупать Smoke of Deceit и Dust of Appearance всю игру",
+    "Купить Hand of Midas до 15-й минуты (или попытаться собрать первым слотом)",
+    "Ни разу не нажимать глиф (Fortification) самостоятельно",
+    "Сыграть всю катку с камерой, закреплённой на герое (или без квиккастов)",
+    "Купить Blink Dagger независимо от героя и позиции",
+    "Поставить минимум 10 Observer/Sentry вардов за матч на любой роли"
+];
+
+// Отдельные пулы для рейтингового режима (пока дублируют обычные — позже заменим на уникальные)
+const rankedCoreDebuffs = [...coreDebuffs];
+const rankedSupportDebuffs = [...supportDebuffs];
+const rankedCommonDebuffs = [...commonDebuffs];
+
+const rankTiers = [
+    { min: 0,    name: "Рекрут Проклятий",   icon: "🪵" },
+    { min: 800,  name: "Страж Руина",        icon: "🛡️" },
+    { min: 1400, name: "Рыцарь Хаоса",       icon: "⚔️" },
+    { min: 2000, name: "Герой Паблика",      icon: "🎖️" },
+    { min: 2600, name: "Легенда ЛП",         icon: "🌟" },
+    { min: 3200, name: "Властелин Дебаффов", icon: "👑" },
+    { min: 4000, name: "Божество Рандома",   icon: "🔮" },
+    { min: 5000, name: "Титан Проклятий",    icon: "🔥" }
+];
+
+function getRankByMMR(mmr) {
+    let current = rankTiers[0];
+    for (const tier of rankTiers) {
+        if (mmr >= tier.min) current = tier;
+    }
+    return current;
+}
+
+function getTodayDailyCurse() {
+    const now = new Date();
+    const daySeed = now.getFullYear() * 1000 + (now.getMonth() + 1) * 40 + now.getDate();
+    return {
+        dateKey: `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`,
+        text: dailyCursesList[daySeed % dailyCursesList.length]
+    };
+}

@@ -1,3 +1,4 @@
+let selectedCategory = "normal"; // "normal" или "ranked"
 let selectedMode = "All Pick";
 let fixedRole = "random";
 let lastResultText = "";
@@ -11,7 +12,7 @@ function getRandom(list) {
 }
 
 function showScreen(screenId) {
-    ["start-screen", "mode-screen", "type-screen", "party-mode-screen", "game-screen", "party-screen", "online-screen"].forEach(id => {
+    ["start-screen", "category-screen", "mode-screen", "type-screen", "party-mode-screen", "game-screen", "party-screen", "online-screen"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.add("hidden");
     });
@@ -28,17 +29,31 @@ function backToStart() {
     showScreen("start-screen");
 }
 
-function goToModes() {
+function goToCategory() {
     initAudio();
     playSlotWin();
+    showScreen("category-screen");
+}
+
+function backToCategory() {
+    showScreen("category-screen");
+}
+
+function selectGameCategory(cat) {
+    playSlotWin();
+    selectedCategory = cat;
+    const catLabel = cat === "ranked" ? "🏆 Рейтинг • Шаг 2 из 3" : "🔥 Обычный • Шаг 2 из 3";
+    const badge = document.getElementById("mode-cat-badge");
+    if (badge) badge.innerText = catLabel;
     showScreen("mode-screen");
 }
 
 function selectMode(mode) {
     playSlotWin();
     selectedMode = mode;
+    const prefix = selectedCategory === "ranked" ? "🏆 Рейтинг • " : "";
     const badge = document.getElementById("type-mode-badge");
-    if (badge) badge.innerText = mode;
+    if (badge) badge.innerText = prefix + mode;
     showScreen("type-screen");
 }
 
@@ -54,10 +69,29 @@ function backToPartyMode() {
     showScreen("party-mode-screen");
 }
 
+function updateDailyCurseCheckboxState() {
+    if (typeof getTodayDailyCurse !== "function") return;
+    const daily = getTodayDailyCurse();
+    const usedDate = localStorage.getItem("dotaCurseDailyUsedDate");
+    const chk = document.getElementById("daily-curse-toggle");
+    const preview = document.getElementById("solo-daily-preview");
+
+    if (chk) {
+        if (usedDate === daily.dateKey) {
+            chk.checked = false;
+            chk.disabled = true;
+            if (preview) preview.innerHTML = `<span style="color:#94a3b8;">⏳ Сегодняшнее «Проклятие дня» уже использовано. Новое появится завтра!</span>`;
+        } else {
+            chk.disabled = false;
+            if (preview) preview.innerHTML = `📜 Сегодняшнее доп. условие: <b style="color:#fde047;">${daily.text}</b>`;
+        }
+    }
+}
 function selectPlayType(type) {
     playSlotWin();
+    const catPrefix = selectedCategory === "ranked" ? "🏆 Рейтинг • " : "";
     if (type === "solo") {
-        document.getElementById("current-mode-badge").innerText = `${selectedMode} • Соло`;
+        document.getElementById("current-mode-badge").innerText = `${catPrefix}${selectedMode} • Соло`;
         const heroCard = document.getElementById("card-hero");
         if (needsHero()) {
             heroCard.classList.remove("hidden");
@@ -77,22 +111,24 @@ function selectPlayType(type) {
         if (contractActions) contractActions.classList.add("hidden");
 
         ["card-hero", "card-lane", "card-debuff"].forEach(id => document.getElementById(id).classList.remove("winner", "lucky", "cursed-x2"));
+        updateDailyCurseCheckboxState();
         showScreen("game-screen");
         if (typeof renderActiveContractState === "function") renderActiveContractState();
         renderHistory();
     } else {
-        document.getElementById("pm-mode-badge").innerText = `${selectedMode} • Пати`;
+        document.getElementById("pm-mode-badge").innerText = `${catPrefix}${selectedMode} • Пати`;
         showScreen("party-mode-screen");
     }
 }
 
 function selectPartyFormat(format) {
     playTick();
+    const catPrefix = selectedCategory === "ranked" ? "🏆 Рейтинг • " : "";
     if (format === "offline") {
         const badge = document.getElementById("party-mode-badge");
         const copyBtn = document.getElementById("party-copy-btn");
         const teamBox = document.getElementById("team-challenge-box");
-        if (badge) badge.innerText = `${selectedMode} • Офлайн`;
+        if (badge) badge.innerText = `${catPrefix}${selectedMode} • Офлайн`;
         if (copyBtn) copyBtn.classList.add("hidden");
         if (teamBox) teamBox.classList.add("hidden");
         if (typeof renderPartyInputs === "function") renderPartyInputs();
@@ -100,7 +136,7 @@ function selectPartyFormat(format) {
     } else {
         if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
         const badge = document.getElementById("online-mode-badge");
-        if (badge) badge.innerText = `${selectedMode} • Онлайн`;
+        if (badge) badge.innerText = `${catPrefix}${selectedMode} • Онлайн`;
         showScreen("online-screen");
     }
 }
@@ -121,7 +157,8 @@ function setFixedRole(roleName, btnEl) {
 function saveToHistory(heroName, laneName, debuffList) {
     const history = JSON.parse(localStorage.getItem("dotaCurseHistory") || "[]");
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    history.unshift({ time, mode: selectedMode, hero: heroName, lane: laneName, debuffs: debuffList });
+    const label = (selectedCategory === "ranked" ? "🏆 " : "") + selectedMode;
+    history.unshift({ time, mode: label, hero: heroName, lane: laneName, debuffs: debuffList });
     if (history.length > 5) history.pop();
     localStorage.setItem("dotaCurseHistory", JSON.stringify(history));
     renderHistory();

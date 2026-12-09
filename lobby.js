@@ -34,11 +34,28 @@ function toggleLobbyPassInput() {
 function initOnlineScreenHTML() {
     const screen = document.getElementById("online-screen");
     if (!screen) return;
+    const isRanked = (typeof selectedCategory !== "undefined" && selectedCategory === "ranked");
+    const prefix = isRanked ? "🏆 Рейтинг • " : "";
+
+    let dailyHtml = "";
+    if (typeof getTodayDailyCurse === "function") {
+        const dObj = getTodayDailyCurse();
+        const used = localStorage.getItem("dotaCurseDailyUsedDate") === dObj.dateKey;
+        dailyHtml = `
+            <div style="margin-top:10px;padding:8px 10px;background:rgba(250,204,21,0.1);border:1px solid rgba(250,204,21,0.3);border-radius:10px;text-align:left;">
+                <label class="hardcore-label" style="margin:0;color:#fde047;">
+                    <input type="checkbox" id="online-daily-toggle" ${used ? "disabled" : ""}>
+                    <span>⚡ Проклятие дня (Дабл-рейтинг x2 • 1 раз в день)</span>
+                </label>
+                <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${used ? "⏳ Сегодня уже использовано." : "📜 Условие: " + dObj.text}</div>
+            </div>
+        `;
+    }
 
     screen.innerHTML = `
         <div class="top-bar">
             <button class="back-btn" onclick="leaveLobby()">← Назад</button>
-            <div class="mode-badge" id="online-mode-badge">${selectedMode} • Онлайн</div>
+            <div class="mode-badge" id="online-mode-badge">${prefix}${selectedMode} • Онлайн</div>
             <button class="sound-btn" id="online-sound-toggle" onclick="toggleSound()">🔊 Звук</button>
         </div>
 
@@ -80,9 +97,10 @@ function initOnlineScreenHTML() {
             <div class="settings-panel">
                 <div style="font-size: 12px; color: #94a3b8; margin-bottom: 8px; text-align: left;">Игроки в лобби (до 5 чел):</div>
                 <div id="lobby-players-list" class="lobby-players-list"></div>
+                ${dailyHtml}
                 <div id="host-controls" class="party-toggles hidden" style="margin-top: 12px;">
-                    <label class="hardcore-label"><input type="checkbox" id="online-hardcore-toggle"> 💀 Двойное проклятие</label>
-                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="online-team-toggle"> 👑 Командный челлендж</label>
+                    <label class="hardcore-label"><input type="checkbox" id="online-hardcore-toggle"> 💀 Двойное проклятие (+10 / -5 MMR)</label>
+                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="online-team-toggle"> 👑 Командный челлендж (+15 / -10 MMR)</label>
                 </div>
             </div>
 
@@ -122,12 +140,14 @@ function createOnlineRoom() {
 
     const nick = getLobbyPlayerName();
     const code = generateCode();
+    const isRanked = (typeof selectedCategory !== "undefined" && selectedCategory === "ranked");
     currentRoomCode = code;
     currentPlayerId = "p_" + Date.now() + "_" + Math.floor(Math.random() * 999);
     isRoomHost = true;
 
     roomRef = db.ref("rooms/" + code);
     roomRef.set({
+        category: isRanked ? "ranked" : "normal",
         mode: selectedMode,
         password: password,
         status: "waiting",
@@ -165,6 +185,7 @@ function joinOnlineRoom() {
         currentPlayerId = "p_" + Date.now() + "_" + Math.floor(Math.random() * 999);
         isRoomHost = false;
         selectedMode = data.mode || "All Pick";
+        if (typeof selectedCategory !== "undefined") selectedCategory = data.category || "normal";
         roomRef = targetRef;
 
         roomRef.child("players/" + currentPlayerId).set({ name: nick, isHost: false, joinedAt: Date.now() }).then(() => {
@@ -176,11 +197,13 @@ function joinOnlineRoom() {
 
 function enterRoomUI(code, password) {
     playSlotWin();
+    const isRanked = (typeof selectedCategory !== "undefined" && selectedCategory === "ranked");
+    const prefix = isRanked ? "🏆 Рейтинг • " : "";
     document.getElementById("lobby-setup-view").classList.add("hidden");
     document.getElementById("lobby-room-view").classList.remove("hidden");
     document.getElementById("display-room-code").innerText = code;
     document.getElementById("room-lock-badge").innerText = password ? "🔒 с паролем" : "🔓 открытая";
-    document.getElementById("online-mode-badge").innerText = `${selectedMode} • Комната ${code}`;
+    document.getElementById("online-mode-badge").innerText = `${prefix}${selectedMode} • Комната ${code}`;
 
     if (isRoomHost) {
         document.getElementById("host-controls").classList.remove("hidden");
@@ -202,15 +225,17 @@ function enterRoomUI(code, password) {
 
         if (data.status === "spinning" && data.spinId && data.spinId !== lastHandledSpinId) {
             lastHandledSpinId = data.spinId;
-            runSyncedOnlineRoulette(data.results, data.teamRule, data.mode);
+            runSyncedOnlineRoulette(data.results, data.teamRule, data.mode, data.category || "normal", !!data.isDouble);
         }
     });
 }
 
 function startOnlineSpin() {
     if (!isRoomHost || !roomRef) return;
-    roomRef.child("players").once("value").then(snap => {
-        const playersArr = Object.entries(snap.val() || {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+    roomRef.once("value").then(snap => {
+        const roomData = snap.val() || {};
+        const isRanked = roomData.category === "ranked";
+        const playersArr = Object.entries(roomData.players || {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
         const count = playersArr.length;
         const isHardcore = document.getElementById("online-hardcore-toggle").checked;
         const isTeam = document.getElementById("online-team-toggle").checked;
@@ -222,13 +247,13 @@ function startOnlineSpin() {
         const results = playersArr.map(([id, p], i) => {
             const role = uniqueLanes[i];
             const hero = uniqueHeroes[i];
-            return { playerId: id, name: p.name, role, hero, debuffs: pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore) };
+            return { playerId: id, name: p.name, role, hero, debuffs: pickFinalDebuffs(getDebuffPoolForLane(role, isRanked), isHardcore) };
         });
 
-        roomRef.update({ status: "spinning", spinId: Date.now(), teamRule, results });
+        roomRef.update({ status: "spinning", spinId: Date.now(), teamRule, isDouble: isHardcore, results });
     });
 }
-function runSyncedOnlineRoulette(results, teamRule, mode) {
+function runSyncedOnlineRoulette(results, teamRule, mode, category, isDouble) {
     initAudio();
     window.isSpinning = true;
     const resultsBox = document.getElementById("online-results");
@@ -236,6 +261,18 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
     const copyBtn = document.getElementById("online-copy-btn");
     const contractBox = document.getElementById("online-contract-actions");
     const withHero = (mode === "All Pick" || mode === "Turbo");
+
+    const dailyChk = document.getElementById("online-daily-toggle");
+    let useDaily = false;
+    let dailyText = null;
+    if (dailyChk && dailyChk.checked && !dailyChk.disabled && typeof getTodayDailyCurse === "function") {
+        const dObj = getTodayDailyCurse();
+        useDaily = true;
+        dailyText = dObj.text;
+        localStorage.setItem("dotaCurseDailyUsedDate", dObj.dateKey);
+        dailyChk.checked = false;
+        dailyChk.disabled = true;
+    }
 
     copyBtn.classList.add("hidden");
     if (contractBox) contractBox.classList.add("hidden");
@@ -252,19 +289,26 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
         teamBox.classList.add("hidden");
     }
 
-    const lines = [`☠️ DOTA CURSE ОНЛАЙН (${mode}):`];
+    const lines = [`☠️ DOTA CURSE ОНЛАЙН (${category === "ranked" ? "🏆 Рейтинг • " : ""}${mode}):`];
     if (teamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${teamRule}`);
     resultsBox.innerHTML = "";
     let finished = 0;
 
     results.forEach((res, i) => {
-        if (res.playerId === currentPlayerId) {
+        const isMe = (res.playerId === currentPlayerId);
+        if (isMe) {
             myOnlineRollData = {
+                category: category || "normal",
                 mode: mode,
                 hero: withHero && res.hero ? res.hero.name : null,
                 heroSlug: withHero && res.hero && typeof extractHeroSlug === "function" ? extractHeroSlug(res.hero) : null,
                 lane: res.role.name,
-                debuffs: res.debuffs
+                laneType: res.role.type || "core",
+                debuffs: res.debuffs,
+                isDouble: !!isDouble,
+                isTeam: !!teamRule,
+                isDaily: useDaily,
+                dailyText: dailyText
             };
         }
 
@@ -272,7 +316,7 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
         card.className = "party-card";
         card.innerHTML = `
             <div class="party-card-top">
-                <span>👤 ${res.name} ${res.playerId === currentPlayerId ? "(Ты)" : ""}</span>
+                <span>👤 ${res.name} ${isMe ? "(Ты)" : ""}</span>
                 <span class="party-card-role" id="on-role-${i}">🎲 Крутим роль...</span>
             </div>
             ${withHero ? `<div class="roulette-window" id="on-win-${i}" style="margin: 8px 0;"><div class="roulette-pointer"></div><div class="roulette-track" id="on-track-${i}"></div></div>` : ""}
@@ -302,7 +346,11 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
             if (withHero) document.getElementById(`on-winner-${i}`).classList.add("item-win");
             document.getElementById(`on-role-${i}`).innerText = `${res.role.icon} ${res.role.name}`;
             document.getElementById(`on-debuff-${i}`).style.color = "#fde047";
-            document.getElementById(`on-debuff-${i}`).innerHTML = `💀 ${res.debuffs.join(" + ")}`;
+            let dHtml = `💀 ${res.debuffs.join(" + ")}`;
+            if (isMe && useDaily && dailyText) {
+                dHtml += `<br><span style="color:#38bdf8;font-size:12px;">⚡ Проклятие дня (x2): ${dailyText}</span>`;
+            }
+            document.getElementById(`on-debuff-${i}`).innerHTML = dHtml;
             card.classList.add("winner");
             playSlotWin();
 
