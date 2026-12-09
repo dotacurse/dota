@@ -1,154 +1,151 @@
-let selectedMode = "All Pick";
-let fixedRole = "random";
-let lastResultText = "";
+let partyCount = 5;
+let lastPartyResultText = "";
 
-function needsHero() {
-    return selectedMode === "All Pick" || selectedMode === "Turbo";
-}
-
-function getRandom(list) {
-    return list[Math.floor(Math.random() * list.length)];
-}
-
-function showScreen(screenId) {
-    ["start-screen", "mode-screen", "type-screen", "party-mode-screen", "game-screen", "party-screen", "online-screen"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.classList.add("hidden");
-    });
-    const target = document.getElementById(screenId);
-    if (target) target.classList.remove("hidden");
-
-    // Угловые плашки видны только на главном экране
-    document.querySelectorAll(".home-only").forEach(el => {
-        if (screenId === "start-screen") el.classList.remove("hidden");
-        else el.classList.add("hidden");
-    });
-}
-
-function backToStart() {
-    showScreen("start-screen");
-}
-
-function goToModes() {
-    initAudio();
-    playSlotWin();
-    showScreen("mode-screen");
-}
-
-function selectMode(mode) {
-    playSlotWin();
-    selectedMode = mode;
-    document.getElementById("type-mode-badge").innerText = mode;
-    showScreen("type-screen");
-}
-
-function backToModes() {
-    showScreen("mode-screen");
-}
-
-function backToType() {
-    showScreen("type-screen");
-}
-
-function backToPartyMode() {
-    showScreen("party-mode-screen");
-}
-
-function selectPlayType(type) {
-    playSlotWin();
-    if (type === "solo") {
-        document.getElementById("current-mode-badge").innerText = `${selectedMode} • Соло`;
-        const heroCard = document.getElementById("card-hero");
-        if (needsHero()) {
-            heroCard.classList.remove("hidden");
-            fillInitialTrack("track-hero", heroes, true);
-        } else {
-            heroCard.classList.add("hidden");
-        }
-        if (fixedRole === "random") {
-            document.getElementById("card-lane").classList.remove("hidden");
-            fillInitialTrack("track-lane", lanes, false);
-        }
-        document.getElementById("debuff").innerText = "???";
-        document.getElementById("spin-btn").innerText = "КРУТИТЬ";
-        document.getElementById("copy-btn").classList.add("hidden");
-        document.getElementById("risk-btn").classList.add("hidden");
-        ["card-hero", "card-lane", "card-debuff"].forEach(id => document.getElementById(id).classList.remove("winner", "lucky", "cursed-x2"));
-        showScreen("game-screen");
-        renderHistory();
-    } else {
-        document.getElementById("pm-mode-badge").innerText = `${selectedMode} • Пати`;
-        showScreen("party-mode-screen");
-    }
-}
-
-function selectPartyFormat(format) {
+function setPartyCount(count, btnEl) {
     playTick();
-    if (format === "offline") {
-        document.getElementById("party-mode-badge").innerText = `${selectedMode} • Офлайн`;
-        document.getElementById("party-copy-btn").classList.add("hidden");
-        document.getElementById("team-challenge-box").classList.add("hidden");
-        if (typeof renderPartyInputs === "function") renderPartyInputs();
-        showScreen("party-screen");
+    partyCount = count;
+    document.querySelectorAll("#party-count-pills .role-pill").forEach(b => b.classList.remove("active"));
+    if (btnEl) btnEl.classList.add("active");
+    renderPartyInputs();
+}
+
+function renderPartyInputs() {
+    const container = document.getElementById("party-inputs");
+    const resultsBox = document.getElementById("party-results");
+    if (!container || !resultsBox) return;
+
+    const oldValues = Array.from(container.querySelectorAll("input")).map(inp => inp.value);
+    container.innerHTML = "";
+    resultsBox.innerHTML = "";
+
+    for (let i = 0; i < partyCount; i++) {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "party-input";
+        inp.placeholder = `Ник игрока ${i + 1}`;
+        inp.value = oldValues[i] || "";
+        container.appendChild(inp);
+
+        const card = document.createElement("div");
+        card.className = "party-card";
+        card.innerHTML = `
+            <div class="party-card-top">
+                <span>👤 Игрок ${i + 1}</span>
+                <span class="party-card-role">🎲 Ожидание</span>
+            </div>
+            <div class="party-card-debuff" style="color: #94a3b8;">Нажмите «КРУТИТЬ НА ВСЕХ»</div>
+        `;
+        resultsBox.appendChild(card);
+    }
+}
+
+async function spinParty() {
+    initAudio();
+    window.isSpinning = true;
+
+    const btn = document.getElementById("party-spin-btn");
+    const copyBtn = document.getElementById("party-copy-btn");
+    const teamBox = document.getElementById("team-challenge-box");
+    const resultsBox = document.getElementById("party-results");
+    const isHardcore = document.getElementById("party-hardcore-toggle").checked;
+    const isTeamChallenge = document.getElementById("party-team-toggle").checked;
+    const withHero = needsHero();
+
+    const names = Array.from(document.querySelectorAll("#party-inputs input")).map((inp, idx) => inp.value.trim() || `Игрок ${idx + 1}`);
+
+    btn.disabled = true;
+    btn.innerText = "КРУТИМ НА ВСЕХ...";
+    copyBtn.classList.add("hidden");
+
+    let chosenTeamRule = null;
+    if (isTeamChallenge) {
+        chosenTeamRule = getRandom(teamChallenges);
+        teamBox.classList.remove("hidden");
+        teamBox.innerHTML = `👑 ОБЩИЙ ЗАКОН ОТРЯДА:<br><span style="color: #fde047; font-size: 16px;">${chosenTeamRule}</span>`;
     } else {
-        document.getElementById("online-mode-badge").innerText = `${selectedMode} • Онлайн`;
-        if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
-        showScreen("online-screen");
+        teamBox.classList.add("hidden");
     }
-}
 
+    const uniqueLanes = shuffle(lanes).slice(0, partyCount);
+    const uniqueHeroes = shuffle(heroes).slice(0, partyCount);
+    const lines = [`☠️ DOTA CURSE ПАТИ (${selectedMode}):`];
+    if (chosenTeamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${chosenTeamRule}`);
 
-function setFixedRole(roleName, btnEl) {
-    fixedRole = roleName;
-    document.querySelectorAll("#role-pills .role-pill").forEach(b => b.classList.remove("active"));
-    btnEl.classList.add("active");
-    const laneCard = document.getElementById("card-lane");
-    if (roleName === "random") {
-        laneCard.classList.remove("hidden");
-        fillInitialTrack("track-lane", lanes, false);
-    } else {
-        laneCard.classList.add("hidden");
-    }
-}
+    resultsBox.innerHTML = "";
+    let finished = 0;
 
-function saveToHistory(heroName, laneName, debuffList) {
-    if (typeof recordSpinStat === "function") {
-        recordSpinStat();
-    }
-    const history = JSON.parse(localStorage.getItem("dotaCurseHistory") || "[]");
-    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    history.unshift({ time, mode: selectedMode, hero: heroName, lane: laneName, debuffs: debuffList });
-    if (history.length > 5) history.pop();
-    localStorage.setItem("dotaCurseHistory", JSON.stringify(history));
-    renderHistory();
-}
+    names.forEach((playerName, i) => {
+        const role = uniqueLanes[i];
+        const hero = uniqueHeroes[i];
+        const debuffs = pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore);
 
-function renderHistory() {
-    const history = JSON.parse(localStorage.getItem("dotaCurseHistory") || "[]");
-    const box = document.getElementById("history-box");
-    if (history.length === 0) return box.classList.add("hidden");
-    box.classList.remove("hidden");
-    document.getElementById("history-list").innerHTML = history.map(item => {
-        const heroPart = item.hero ? `Герой: <b>${item.hero}</b> | ` : "";
-        return `<div class="history-item">[${item.time}] <b>${item.mode}</b> — ${heroPart}Роль: <b>${item.lane}</b><br>💀 ${item.debuffs.join(" + ")}</div>`;
-    }).join("");
-}
+        const card = document.createElement("div");
+        card.className = "party-card";
+        card.innerHTML = `
+            <div class="party-card-top">
+                <span>👤 ${playerName}</span>
+                <span class="party-card-role" id="p-role-${i}">🎲 Крутим роль...</span>
+            </div>
+            ${withHero ? `
+            <div class="roulette-window" id="p-win-${i}" style="margin: 8px 0;">
+                <div class="roulette-pointer"></div>
+                <div class="roulette-track" id="p-track-${i}"></div>
+            </div>` : ""}
+            <div class="party-card-debuff" id="p-debuff-${i}" style="color: #94a3b8;">⏳ Ожидаем проклятие...</div>
+        `;
+        resultsBox.appendChild(card);
 
-function copyResult() {
-    if (!lastResultText) return;
-    navigator.clipboard.writeText(lastResultText).then(() => {
-        const btn = document.getElementById("copy-btn");
-        btn.innerText = "✅ Скопировано!";
-        setTimeout(() => { btn.innerText = "📋 Скопировать для Дискорда"; }, 2500);
+        const duration = 2600 + i * 500;
+
+        if (withHero) {
+            const winBox = document.getElementById(`p-win-${i}`);
+            const track = document.getElementById(`p-track-${i}`);
+            const winIndex = 48 + i * 3;
+
+            for (let j = 0; j < winIndex + 8; j++) {
+                const item = (j === winIndex) ? hero : getRandom(heroes);
+                const el = createCardElement(item, true);
+                if (j === winIndex) el.id = `p-winner-${i}`;
+                track.appendChild(el);
+            }
+
+            const centerOffset = (winBox.offsetWidth / 2) - 65 - 10;
+            const targetX = -(winIndex * 140 - centerOffset + (Math.floor(Math.random() * 26) - 13));
+            void track.offsetWidth;
+            track.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.9, 0.2, 1)`;
+            track.style.transform = `translate3d(${targetX}px, 0, 0)`;
+            if (i === 0) trackTicks(track, duration);
+        }
+
+        setTimeout(() => {
+            if (withHero) document.getElementById(`p-winner-${i}`).classList.add("item-win");
+            document.getElementById(`p-role-${i}`).innerText = `${role.icon} ${role.name}`;
+            document.getElementById(`p-debuff-${i}`).style.color = "#fde047";
+            document.getElementById(`p-debuff-${i}`).innerHTML = `💀 ${debuffs.join(" + ")}`;
+            card.classList.add("winner");
+            playSlotWin();
+
+            const heroText = withHero ? `${hero.name} • ` : "";
+            lines[i + (chosenTeamRule ? 2 : 1)] = `• ${playerName}: ${heroText}${role.name} — ${debuffs.join(" + ")}`;
+
+            if (++finished === names.length) {
+                playFinalFanfare();
+                if (typeof recordSpinStat === "function") recordSpinStat();
+                lastPartyResultText = lines.join("\n");
+                window.isSpinning = false;
+                btn.disabled = false;
+                btn.innerText = "ПЕРЕКРУТИТЬ НА ВСЕХ";
+                copyBtn.classList.remove("hidden");
+            }
+        }, duration + 60);
     });
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get("room");
-    if (roomParam) {
-        initOnlineScreenHTML();
-        document.getElementById("lobby-code-input").value = roomParam;
-        showScreen("online-screen");
-    }
-});
+function copyPartyResult() {
+    if (!lastPartyResultText) return;
+    navigator.clipboard.writeText(lastPartyResultText).then(() => {
+        const btn = document.getElementById("party-copy-btn");
+        btn.innerText = "✅ Скопировано!";
+        setTimeout(() => { btn.innerText = "📋 Скопировать всё пати в Дискорд"; }, 2500);
+    });
+}
