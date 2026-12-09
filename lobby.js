@@ -1,325 +1,282 @@
-let onlineRoomCode = null;
-let onlinePlayers = [];
-let lastOnlineText = "";
-let isLobbyHost = false;
+let currentRoomCode = null;
+let currentPlayerId = null;
+let isRoomHost = false;
 let roomRef = null;
-let lastSpinTimestamp = 0;
+let lastLobbyResultText = "";
 
-function generateLetterCode(length = 5) {
-    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    let res = "";
-    for (let i = 0; i < length; i++) {
-        res += letters[Math.floor(Math.random() * letters.length)];
+function getLobbyDb() {
+    if (window.firebaseDB) return window.firebaseDB;
+    if (typeof firebase !== "undefined" && firebase.database) {
+        window.firebaseDB = firebase.database();
+        return window.firebaseDB;
     }
-    return res;
+    return null;
+}
+
+function getDefaultNick() {
+    if (typeof getDisplayNick === "function") return getDisplayNick();
+    return localStorage.getItem("dotaCurseCustomNick") || "";
+}
+
+function toggleLobbyPassInput() {
+    const chk = document.getElementById("lobby-pass-toggle");
+    const box = document.getElementById("lobby-pass-box");
+    if (chk && box) {
+        if (chk.checked) box.classList.remove("hidden");
+        else box.classList.add("hidden");
+    }
 }
 
 function initOnlineScreenHTML() {
-    const box = document.getElementById("online-screen");
-    if (!box || box.innerHTML.trim() !== "") return;
+    const screen = document.getElementById("online-screen");
+    if (!screen) return;
+    const savedNick = getDefaultNick();
 
-    box.innerHTML = `
+    screen.innerHTML = `
         <div class="top-bar">
-            <button class="back-btn" onclick="leaveOnlineLobby()">← Выйти</button>
-            <div class="mode-badge" id="online-mode-badge">All Pick • Онлайн</div>
+            <button class="back-btn" onclick="leaveLobby()">← Назад</button>
+            <div class="mode-badge" id="online-mode-badge">${selectedMode} • Онлайн</div>
             <button class="sound-btn" id="online-sound-toggle" onclick="toggleSound()">🔊 Звук</button>
         </div>
 
-        <div id="lobby-auth-box" class="settings-panel">
-            <input type="text" id="lobby-nick-input" class="party-input" placeholder="Введите свой ник..." style="width: 100%; margin-bottom: 12px;">
-            <button class="btn" onclick="createPartyLobby()" style="width: 100%; padding: 14px; font-size: 16px;">➕ Создать лобби отряда</button>
-            <div style="margin: 12px 0; font-size: 12px; color: #94a3b8;">— ИЛИ ПРИСОЕДИНИТЬСЯ ПО КОДУ —</div>
-            <div style="display: flex; gap: 8px;">
-                <input type="text" id="lobby-code-input" class="party-input" placeholder="КОД (5 БУКВ)" maxlength="5" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z]/g, '')" style="flex: 1; text-align: center; letter-spacing: 3px; font-weight: bold;">
-                <button class="copy-btn" onclick="joinPartyLobby()" style="margin-top: 0;">Войти</button>
+        <div id="lobby-setup-view">
+            <h1 style="font-size: 26px;">Онлайн-лобби</h1>
+            <p class="subtitle">Создай комнату для друзей или зайди по коду</p>
+            <div class="settings-panel" style="display: flex; flex-direction: column; gap: 12px;">
+                <input type="text" id="online-nick-input" class="party-input" placeholder="Твой ник в лобби" value="${savedNick}">
+                
+                <div style="background: rgba(15, 23, 42, 0.55); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); text-align: left;">
+                    <label class="hardcore-label" style="margin: 0; justify-content: space-between; width: 100%;">
+                        <span>🔒 Защитить комнату паролем</span>
+                        <input type="checkbox" id="lobby-pass-toggle" onchange="toggleLobbyPassInput()">
+                    </label>
+                    <div id="lobby-pass-box" class="hidden" style="margin-top: 8px;">
+                        <input type="text" id="lobby-create-pass" class="party-input" maxlength="20" placeholder="Придумай пароль для входа...">
+                    </div>
+                </div>
+
+                <button class="btn" style="width: 100%; margin: 0;" onclick="createOnlineRoom()">✨ Создать комнату</button>
+
+                <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" id="lobby-code-input" class="party-input" placeholder="Код комнаты (напр. X7K9)" style="text-transform: uppercase;">
+                        <button class="copy-btn" style="margin: 0; white-space: nowrap;" onclick="joinOnlineRoom()">Войти</button>
+                    </div>
+                    <input type="text" id="lobby-join-pass" class="party-input" placeholder="Пароль (если комната закрыта)">
+                </div>
             </div>
-            <div id="lobby-error-msg" class="hidden" style="color: #f87171; font-size: 13px; font-weight: bold; margin-top: 10px;"></div>
         </div>
 
-        <div id="lobby-room-box" class="hidden">
-            <div class="settings-panel" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                <div style="text-align: left;">
-                    <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Код отряда</div>
-                    <b id="lobby-code-text" style="font-size: 22px; color: #fde047; letter-spacing: 3px;">-----</b>
+        <div id="lobby-room-view" class="hidden">
+            <div class="lobby-code-box">
+                <div>
+                    <div style="font-size: 11px; color: #94a3b8;">КОД КОМНАТЫ <span id="room-lock-badge"></span></div>
+                    <div class="lobby-code-text" id="display-room-code">----</div>
                 </div>
-                <button class="copy-btn" id="lobby-invite-btn" onclick="copyLobbyInvite()" style="margin-top: 0; padding: 10px 16px;">🔗 Пригласить друзей</button>
+                <button class="copy-btn" id="copy-invite-btn" style="margin: 0;" onclick="copyInviteLink()">🔗 Ссылка-приглашение</button>
             </div>
 
-            <div class="reaction-bar" style="justify-content: center; margin-bottom: 12px;">
-                <button class="react-btn" onclick="sendLobbyReaction('😂')">😂</button>
-                <button class="react-btn" onclick="sendLobbyReaction('💀')">💀</button>
-                <button class="react-btn" onclick="sendLobbyReaction('🤡')">🤡</button>
-                <button class="react-btn" onclick="sendLobbyReaction('🔥')">🔥</button>
-            </div>
-
-            <div id="host-controls-panel" class="settings-panel">
-                <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-                    <input type="text" id="manual-friend-input" class="party-input" placeholder="Добавить друга вручную (до 5)..." style="flex: 1;">
-                    <button class="back-btn" onclick="addManualFriend()" style="font-weight: bold; color: #fde047;">+ Добавить</button>
-                </div>
-                <div class="party-toggles" style="margin-top: 0;">
+            <div class="settings-panel">
+                <div style="font-size: 12px; color: #94a3b8; margin-bottom: 8px; text-align: left;">Игроки в лобби (до 5 чел):</div>
+                <div id="lobby-players-list" class="lobby-players-list"></div>
+                <div id="host-controls" class="party-toggles hidden" style="margin-top: 12px;">
                     <label class="hardcore-label"><input type="checkbox" id="online-hardcore-toggle"> 💀 Двойное проклятие</label>
                     <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="online-team-toggle"> 👑 Командный челлендж</label>
                 </div>
             </div>
 
-            <div id="online-team-box" class="team-challenge-card hidden"></div>
+            <div id="online-team-challenge" class="team-challenge-card hidden"></div>
             <div id="online-results" class="party-results"></div>
 
-            <div id="host-spin-wrap"><button class="btn" id="online-spin-btn" onclick="spinOnlineLobby()">КРУТИТЬ ДЛЯ ОТРЯДА</button></div>
-            <div id="guest-wait-msg" class="hidden" style="color: #94a3b8; font-size: 14px; margin: 12px 0;">⏳ Вы участник отряда. Ожидаем запуска от Хоста...</div>
-            <div><button class="copy-btn hidden" id="online-copy-btn" onclick="copyOnlineResult()">📋 Скопировать всё пати в Дискорд</button></div>
+            <div id="host-spin-wrap" class="hidden">
+                <button class="btn" id="online-spin-btn" onclick="startOnlineSpin()">КРУТИТЬ НА ВСЕХ</button>
+            </div>
+            <div id="guest-wait-msg" style="color: #94a3b8; font-size: 14px; margin: 12px 0;">⏳ Ожидаем, когда хост запустит рулетку...</div>
+            <div><button class="copy-btn hidden" id="online-copy-btn" onclick="copyOnlineResult()">📋 Скопировать результаты в Дискорд</button></div>
         </div>
     `;
 }
 
-function showLobbyError(text) {
-    const err = document.getElementById("lobby-error-msg");
-    err.innerText = text;
-    err.classList.remove("hidden");
+function generateCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let res = "";
+    for (let i = 0; i < 4; i++) res += chars[Math.floor(Math.random() * chars.length)];
+    return res;
 }
 
-function getMyNick() {
-    const inp = document.getElementById("lobby-nick-input").value.trim();
-    if (inp) return inp;
-    if (typeof currentGoogleUser !== "undefined" && currentGoogleUser) return currentGoogleUser.name;
-    return "Игрок";
-}
+function createOnlineRoom() {
+    const db = getLobbyDb();
+    if (!db) return alert("Firebase не успел загрузиться — обнови страницу (Ctrl + F5).");
 
-function createPartyLobby() {
-    initAudio();
-    if (!window.firebaseDB) return showLobbyError("❌ База данных не подключена!");
-    playSlotWin();
-    document.getElementById("lobby-error-msg").classList.add("hidden");
+    const nick = document.getElementById("online-nick-input").value.trim() || "Хост";
+    const usePass = document.getElementById("lobby-pass-toggle").checked;
+    const password = usePass ? document.getElementById("lobby-create-pass").value.trim() : "";
 
-    const nick = getMyNick();
-    onlineRoomCode = generateLetterCode(5);
-    onlinePlayers = [nick];
-    isLobbyHost = true;
-    lastSpinTimestamp = 0;
+    if (usePass && !password) {
+        return alert("Введи пароль или выключи галочку защиты паролем!");
+    }
 
-    roomRef = window.firebaseDB.ref("rooms/" + onlineRoomCode);
+    const code = generateCode();
+    currentRoomCode = code;
+    currentPlayerId = "p_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+    isRoomHost = true;
+
+    roomRef = db.ref("rooms/" + code);
     roomRef.set({
-        host: nick,
         mode: selectedMode,
-        players: onlinePlayers,
-        createdAt: Date.now()
+        password: password,
+        status: "waiting",
+        spinId: 0,
+        players: {
+            [currentPlayerId]: { name: nick, isHost: true, joinedAt: Date.now() }
+        }
     }).then(() => {
-        listenToRoom();
-        openLobbyRoomView();
-    }).catch(err => showLobbyError("❌ Ошибка Firebase: " + err.message));
+        roomRef.child("players/" + currentPlayerId).onDisconnect().remove();
+        enterRoomUI(code, password);
+    }).catch(err => alert("Ошибка Firebase: " + err.message));
 }
 
-function joinPartyLobby() {
-    initAudio();
-    if (!window.firebaseDB) return showLobbyError("❌ База данных не подключена!");
-    const nick = getMyNick();
+function joinOnlineRoom() {
+    const db = getLobbyDb();
+    if (!db) return alert("Firebase не успел загрузиться — обнови страницу (Ctrl + F5).");
+
     const code = document.getElementById("lobby-code-input").value.trim().toUpperCase();
+    const nick = document.getElementById("online-nick-input").value.trim() || "Игрок";
+    const enteredPass = document.getElementById("lobby-join-pass").value.trim();
 
-    if (code.length < 5) {
-        showLobbyError("❌ Введите полный код комнаты из 5 английских букв!");
-        return;
-    }
+    if (code.length < 4) return alert("Введи 4-значный код комнаты!");
 
-    const ref = window.firebaseDB.ref("rooms/" + code);
-    ref.once("value").then(snapshot => {
-        if (!snapshot.exists()) {
-            showLobbyError(`❌ Лобби с кодом "${code}" не существует!`);
-            return;
+    const targetRef = db.ref("rooms/" + code);
+    targetRef.once("value").then(snap => {
+        if (!snap.exists()) return alert("Комната с кодом " + code + " не найдена!");
+        const data = snap.val();
+
+        if (data.password && data.password !== enteredPass) {
+            return alert("🔒 Неверный пароль от комнаты!");
         }
-        const data = snapshot.val();
-        playSlotWin();
-        document.getElementById("lobby-error-msg").classList.add("hidden");
 
-        onlineRoomCode = code;
-        isLobbyHost = false;
-        lastSpinTimestamp = data.spinData ? data.spinData.timestamp : 0;
-        selectedMode = data.mode || selectedMode;
-        document.getElementById("online-mode-badge").innerText = `${selectedMode} • Онлайн`;
+        const players = data.players || {};
+        if (Object.keys(players).length >= 5) return alert("В комнате уже максимум (5 игроков)!");
 
-        const currentList = data.players || [];
-        if (!currentList.includes(nick) && currentList.length < 5) {
-            currentList.push(nick);
-            ref.update({ players: currentList });
-        }
-        onlinePlayers = currentList;
-        roomRef = ref;
-        listenToRoom();
-        openLobbyRoomView();
-    }).catch(err => showLobbyError("❌ Ошибка подключения: " + err.message));
+        currentRoomCode = code;
+        currentPlayerId = "p_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+        isRoomHost = false;
+        selectedMode = data.mode || "All Pick";
+        roomRef = targetRef;
+
+        roomRef.child("players/" + currentPlayerId).set({
+            name: nick, isHost: false, joinedAt: Date.now()
+        }).then(() => {
+            roomRef.child("players/" + currentPlayerId).onDisconnect().remove();
+            enterRoomUI(code, data.password || "");
+        });
+    }).catch(err => alert("Ошибка подключения: " + err.message));
 }
+let lastHandledSpinId = 0;
 
-function listenToRoom() {
-    if (!roomRef) return;
-    roomRef.on("value", snapshot => {
-        if (!snapshot.exists()) {
-            alert("Хост закрыл лобби!");
-            leaveOnlineLobby();
-            return;
-        }
-        const data = snapshot.val();
-        onlinePlayers = data.players || [];
+function enterRoomUI(code, password) {
+    playSlotWin();
+    document.getElementById("lobby-setup-view").classList.add("hidden");
+    document.getElementById("lobby-room-view").classList.remove("hidden");
+    document.getElementById("display-room-code").innerText = code;
+    document.getElementById("room-lock-badge").innerText = password ? "🔒 с паролем" : "🔓 открытая";
+    document.getElementById("online-mode-badge").innerText = `${selectedMode} • Комната ${code}`;
 
-        // Если прокрутка ещё не запускалась — обновляем список ожидающих игроков
-        if (!data.spinData) {
-            renderLobbyPlayersWaiting();
-        } else if (data.spinData.timestamp !== lastSpinTimestamp) {
-            lastSpinTimestamp = data.spinData.timestamp;
-            playSyncedRoulette(data.spinData);
-        }
-    });
-
-    // Слушаем живые реакции от других игроков
-    roomRef.child("reaction").on("value", snap => {
-        const val = snap.val();
-        if (val && val.emoji && (Date.now() - val.time < 3000)) {
-            sendReaction(val.emoji);
-        }
-    });
-}
-
-function sendLobbyReaction(emoji) {
-    if (roomRef) {
-        roomRef.child("reaction").set({ emoji, time: Date.now() });
-    } else {
-        sendReaction(emoji);
-    }
-}
-function openLobbyRoomView() {
-    document.getElementById("lobby-auth-box").classList.add("hidden");
-    document.getElementById("lobby-room-box").classList.remove("hidden");
-    document.getElementById("lobby-code-text").innerText = onlineRoomCode;
-    document.getElementById("online-copy-btn").classList.add("hidden");
-    document.getElementById("online-team-box").classList.add("hidden");
-
-    if (isLobbyHost) {
-        document.getElementById("host-controls-panel").classList.remove("hidden");
+    if (isRoomHost) {
+        document.getElementById("host-controls").classList.remove("hidden");
         document.getElementById("host-spin-wrap").classList.remove("hidden");
         document.getElementById("guest-wait-msg").classList.add("hidden");
-    } else {
-        document.getElementById("host-controls-panel").classList.add("hidden");
-        document.getElementById("host-spin-wrap").classList.add("hidden");
-        document.getElementById("guest-wait-msg").classList.remove("hidden");
     }
-    renderLobbyPlayersWaiting();
-}
 
-function addManualFriend() {
-    if (!isLobbyHost || !roomRef || onlinePlayers.length >= 5) return;
-    const inp = document.getElementById("manual-friend-input");
-    const name = inp.value.trim() || `Друг ${onlinePlayers.length}`;
-    const updated = [...onlinePlayers, name];
-    inp.value = "";
-    playTick();
-    roomRef.update({ players: updated, spinData: null });
-}
+    roomRef.on("value", snap => {
+        const data = snap.val();
+        if (!data) return;
 
-function removeLobbyPlayer(idx) {
-    if (!isLobbyHost || !roomRef || idx === 0) return;
-    const updated = onlinePlayers.filter((_, i) => i !== idx);
-    roomRef.update({ players: updated, spinData: null });
-}
+        const playersObj = data.players || {};
+        const playersArr = Object.entries(playersObj).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
 
-function renderLobbyPlayersWaiting() {
-    const box = document.getElementById("online-results");
-    if (!box) return;
-    box.innerHTML = onlinePlayers.map((name, i) => `
-        <div class="party-card">
-            <div class="party-card-top">
-                <span>👤 ${name} ${i === 0 ? "👑" : ""}</span>
-                <div>
-                    <span class="party-card-role" style="color: #4ade80; border-color: #22c55e;">Готов</span>
-                    ${(isLobbyHost && i > 0) ? `<button class="back-btn" onclick="removeLobbyPlayer(${i})" style="padding: 2px 7px; margin-left: 6px;">✕</button>` : ""}
-                </div>
+        document.getElementById("lobby-players-list").innerHTML = playersArr.map(([id, p]) => `
+            <div class="lobby-player-chip">
+                <span>👤 ${p.name}</span>
+                ${p.isHost ? '<span class="host-tag">ХОСТ</span>' : '<span style="color:#4ade80;font-size:12px;">Готов</span>'}
             </div>
-            <div class="party-card-debuff" style="color: #94a3b8;">Ожидает запуска рулетки...</div>
-        </div>
-    `).join("");
-}
+        `).join("");
 
-function copyLobbyInvite() {
-    const baseUrl = window.location.href.split("?")[0];
-    const inviteText = `☠️ Залетай в отряд DOTA CURSE (${selectedMode})!\nКод комнаты: ${onlineRoomCode}\nСсылка: ${baseUrl}?room=${onlineRoomCode}`;
-    navigator.clipboard.writeText(inviteText).then(() => {
-        const btn = document.getElementById("lobby-invite-btn");
-        btn.innerText = "✅ Ссылка скопирована!";
-        setTimeout(() => { btn.innerText = "🔗 Пригласить друзей"; }, 2500);
-    });
-}
-
-// Хост запускает рулетку и отправляет готовые результаты в облако всем участникам
-function spinOnlineLobby() {
-    if (!isLobbyHost || !roomRef) return;
-    initAudio();
-    const isHardcore = document.getElementById("online-hardcore-toggle").checked;
-    const isTeamChallenge = document.getElementById("online-team-toggle").checked;
-    const count = onlinePlayers.length;
-
-    const chosenTeamRule = isTeamChallenge ? getRandom(teamChallenges) : null;
-    const uniqueLanes = shuffle(lanes).slice(0, count);
-    const uniqueHeroes = shuffle(heroes).slice(0, count);
-
-    const results = onlinePlayers.map((playerName, i) => {
-        const role = uniqueLanes[i];
-        const hero = uniqueHeroes[i];
-        const debuffs = pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore);
-        return {
-            name: playerName,
-            roleName: role.name,
-            roleIcon: role.icon,
-            heroName: hero.name,
-            debuffs
-        };
-    });
-
-    roomRef.update({
-        spinData: {
-            timestamp: Date.now(),
-            mode: selectedMode,
-            teamRule: chosenTeamRule,
-            results
+        if (data.status === "spinning" && data.spinId && data.spinId !== lastHandledSpinId) {
+            lastHandledSpinId = data.spinId;
+            runSyncedOnlineRoulette(data.results, data.teamRule, data.mode);
         }
     });
 }
 
-// Синхронная анимация лент у ВСЕХ игроков в комнате одновременно
-function playSyncedRoulette(spinData) {
+function startOnlineSpin() {
+    if (!isRoomHost || !roomRef) return;
+    roomRef.child("players").once("value").then(snap => {
+        const playersObj = snap.val() || {};
+        const playersArr = Object.entries(playersObj).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+        const count = playersArr.length;
+
+        const isHardcore = document.getElementById("online-hardcore-toggle").checked;
+        const isTeam = document.getElementById("online-team-toggle").checked;
+        const teamRule = isTeam ? getRandom(teamChallenges) : null;
+
+        const uniqueLanes = shuffle(lanes).slice(0, count);
+        const uniqueHeroes = shuffle(heroes).slice(0, count);
+
+        const results = playersArr.map(([id, p], i) => {
+            const role = uniqueLanes[i];
+            const hero = uniqueHeroes[i];
+            const debuffs = pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore);
+            return { name: p.name, role, hero, debuffs };
+        });
+
+        roomRef.update({
+            status: "spinning",
+            spinId: Date.now(),
+            teamRule: teamRule,
+            results: results
+        });
+    });
+}
+
+function runSyncedOnlineRoulette(results, teamRule, mode) {
     initAudio();
-    const btn = document.getElementById("online-spin-btn");
-    const teamBox = document.getElementById("online-team-box");
+    window.isSpinning = true;
+
     const resultsBox = document.getElementById("online-results");
-    const list = spinData.results || [];
-    const showHero = (spinData.mode === "All Pick" || spinData.mode === "Turbo");
+    const teamBox = document.getElementById("online-team-challenge");
+    const copyBtn = document.getElementById("online-copy-btn");
+    const withHero = (mode === "All Pick" || mode === "Turbo");
 
-    if (btn) {
+    copyBtn.classList.add("hidden");
+    if (isRoomHost) {
+        const btn = document.getElementById("online-spin-btn");
         btn.disabled = true;
-        btn.innerText = "КРУТИМ ДЛЯ ОТРЯДА...";
+        btn.innerText = "КРУТИМ ДЛЯ ВСЕХ...";
     }
-    document.getElementById("online-copy-btn").classList.add("hidden");
 
-    if (spinData.teamRule) {
+    if (teamRule) {
         teamBox.classList.remove("hidden");
-        teamBox.innerHTML = `👑 ОБЩИЙ ЗАКОН ОТРЯДА:<br><span style="color: #fde047; font-size: 16px;">${spinData.teamRule}</span>`;
+        teamBox.innerHTML = `👑 ОБЩИЙ ЗАКОН ОТРЯДА:<br><span style="color: #fde047; font-size: 16px;">${teamRule}</span>`;
     } else {
         teamBox.classList.add("hidden");
     }
 
-    const lines = [`☠️ DOTA CURSE ОТРЯД #${onlineRoomCode} (${spinData.mode}):`];
-    if (spinData.teamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${spinData.teamRule}`);
-    let finishedCount = 0;
+    const lines = [`☠️ DOTA CURSE ОНЛАЙН (${mode}):`];
+    if (teamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${teamRule}`);
 
     resultsBox.innerHTML = "";
+    let finished = 0;
 
-    list.forEach((item, i) => {
-        const wonHeroObj = heroes.find(h => h.name === item.heroName) || heroes[0];
+    results.forEach((res, i) => {
         const card = document.createElement("div");
         card.className = "party-card";
         card.innerHTML = `
             <div class="party-card-top">
-                <span>👤 ${item.name} ${i === 0 ? "👑" : ""}</span>
+                <span>👤 ${res.name}</span>
                 <span class="party-card-role" id="on-role-${i}">🎲 Крутим роль...</span>
             </div>
-            ${showHero ? `
+            ${withHero ? `
             <div class="roulette-window" id="on-win-${i}" style="margin: 8px 0;">
                 <div class="roulette-pointer"></div>
                 <div class="roulette-track" id="on-track-${i}"></div>
@@ -328,16 +285,16 @@ function playSyncedRoulette(spinData) {
         `;
         resultsBox.appendChild(card);
 
-        const duration = 2800 + i * 550;
+        const duration = 2600 + i * 500;
 
-        if (showHero) {
+        if (withHero) {
             const winBox = document.getElementById(`on-win-${i}`);
             const track = document.getElementById(`on-track-${i}`);
             const winIndex = 48 + i * 3;
 
             for (let j = 0; j < winIndex + 8; j++) {
-                const hItem = (j === winIndex) ? wonHeroObj : getRandom(heroes);
-                const el = createCardElement(hItem, true);
+                const item = (j === winIndex) ? res.hero : getRandom(heroes);
+                const el = createCardElement(item, true);
                 if (j === winIndex) el.id = `on-winner-${i}`;
                 track.appendChild(el);
             }
@@ -351,45 +308,56 @@ function playSyncedRoulette(spinData) {
         }
 
         setTimeout(() => {
-            if (showHero) document.getElementById(`on-winner-${i}`).classList.add("item-win");
-            document.getElementById(`on-role-${i}`).innerText = `${item.roleIcon} ${item.roleName}`;
+            if (withHero) document.getElementById(`on-winner-${i}`).classList.add("item-win");
+            document.getElementById(`on-role-${i}`).innerText = `${res.role.icon} ${res.role.name}`;
             document.getElementById(`on-debuff-${i}`).style.color = "#fde047";
-            document.getElementById(`on-debuff-${i}`).innerHTML = `💀 ${item.debuffs.join(" + ")}`;
+            document.getElementById(`on-debuff-${i}`).innerHTML = `💀 ${res.debuffs.join(" + ")}`;
             card.classList.add("winner");
             playSlotWin();
 
-            const heroText = showHero ? `${item.heroName} • ` : "";
-            lines[i + (spinData.teamRule ? 2 : 1)] = `• ${item.name}: ${heroText}${item.roleName} — ${item.debuffs.join(" + ")}`;
+            const heroText = withHero ? `${res.hero.name} • ` : "";
+            lines[i + (teamRule ? 2 : 1)] = `• ${res.name}: ${heroText}${res.role.name} — ${res.debuffs.join(" + ")}`;
 
-            if (++finishedCount === list.length) {
+            if (++finished === results.length) {
                 playFinalFanfare();
-                lastOnlineText = lines.join("\n");
-                if (btn) {
+                if (typeof recordSpinStat === "function") recordSpinStat();
+                lastLobbyResultText = lines.join("\n");
+                window.isSpinning = false;
+                copyBtn.classList.remove("hidden");
+                if (isRoomHost) {
+                    const btn = document.getElementById("online-spin-btn");
                     btn.disabled = false;
-                    btn.innerText = "ПЕРЕКРУТИТЬ ДЛЯ ОТРЯДА";
+                    btn.innerText = "ПЕРЕКРУТИТЬ НА ВСЕХ";
                 }
-                document.getElementById("online-copy-btn").classList.remove("hidden");
             }
         }, duration + 60);
     });
 }
 
-function copyOnlineResult() {
-    if (!lastOnlineText) return;
-    navigator.clipboard.writeText(lastOnlineText).then(() => {
-        const btn = document.getElementById("online-copy-btn");
-        btn.innerText = "✅ Скопировано для Дискорда!";
-        setTimeout(() => { btn.innerText = "📋 Скопировать всё пати в Дискорд"; }, 2500);
+function copyInviteLink() {
+    if (!currentRoomCode) return;
+    const url = window.location.origin + window.location.pathname + "?room=" + currentRoomCode;
+    navigator.clipboard.writeText(url).then(() => {
+        const btn = document.getElementById("copy-invite-btn");
+        btn.innerText = "✅ Ссылка скопирована!";
+        setTimeout(() => { btn.innerText = "🔗 Ссылка-приглашение"; }, 2500);
     });
 }
 
-function leaveOnlineLobby() {
-    if (roomRef) {
+function copyOnlineResult() {
+    if (!lastLobbyResultText) return;
+    navigator.clipboard.writeText(lastLobbyResultText).then(() => {
+        const btn = document.getElementById("online-copy-btn");
+        btn.innerText = "✅ Скопировано!";
+        setTimeout(() => { btn.innerText = "📋 Скопировать результаты в Дискорд"; }, 2500);
+    });
+}
+
+function leaveLobby() {
+    if (roomRef && currentPlayerId) {
+        roomRef.child("players/" + currentPlayerId).remove();
         roomRef.off();
-        if (isLobbyHost) roomRef.remove();
-        roomRef = null;
     }
-    document.getElementById("lobby-room-box").classList.add("hidden");
-    document.getElementById("lobby-auth-box").classList.remove("hidden");
-    showScreen("party-mode-screen");
+    currentRoomCode = null;
+    backToPartyMode();
 }
