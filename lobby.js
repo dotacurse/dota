@@ -4,6 +4,7 @@ let isRoomHost = false;
 let roomRef = null;
 let lastLobbyResultText = "";
 let lastHandledSpinId = 0;
+let myOnlineRollData = null;
 
 function getLobbyDb() {
     if (window.firebaseDB) return window.firebaseDB;
@@ -88,6 +89,11 @@ function initOnlineScreenHTML() {
             <div id="online-team-challenge" class="team-challenge-card hidden"></div>
             <div id="online-results" class="party-results"></div>
 
+            <div id="online-contract-actions" class="hidden" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 12px 0;">
+                <button class="btn" style="background: linear-gradient(135deg, #16a34a, #15803d); margin: 0;" onclick="acceptOnlineContract()">✅ ПРИНЯТЬ МОЙ ВЫЗОВ</button>
+                <button class="risk-btn" style="border-color: #f87171; color: #fca5a5;" onclick="skipOnlineContract()">⏭️ СКИПНУТЬ (+1 скип)</button>
+            </div>
+
             <div id="host-spin-wrap" class="hidden">
                 <button class="btn" id="online-spin-btn" onclick="startOnlineSpin()">КРУТИТЬ НА ВСЕХ</button>
             </div>
@@ -96,7 +102,6 @@ function initOnlineScreenHTML() {
         </div>
     `;
 }
-
 function generateCode() {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let res = "";
@@ -134,9 +139,10 @@ function createOnlineRoom() {
         enterRoomUI(code, password);
     }).catch(err => {
         if (btn) { btn.disabled = false; btn.innerText = "✨ Создать комнату"; }
-        alert("Ошибка базы данных: " + err.message + "\nПроверь правила Realtime Database в Firebase!");
+        alert("Ошибка базы данных: " + err.message);
     });
 }
+
 function joinOnlineRoom() {
     const db = getLobbyDb();
     if (!db) return alert("Firebase не загрузился — обнови страницу (Ctrl + F5).");
@@ -216,22 +222,23 @@ function startOnlineSpin() {
         const results = playersArr.map(([id, p], i) => {
             const role = uniqueLanes[i];
             const hero = uniqueHeroes[i];
-            return { name: p.name, role, hero, debuffs: pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore) };
+            return { playerId: id, name: p.name, role, hero, debuffs: pickFinalDebuffs(getDebuffPoolForLane(role), isHardcore) };
         });
 
         roomRef.update({ status: "spinning", spinId: Date.now(), teamRule, results });
     });
 }
-
 function runSyncedOnlineRoulette(results, teamRule, mode) {
     initAudio();
     window.isSpinning = true;
     const resultsBox = document.getElementById("online-results");
     const teamBox = document.getElementById("online-team-challenge");
     const copyBtn = document.getElementById("online-copy-btn");
+    const contractBox = document.getElementById("online-contract-actions");
     const withHero = (mode === "All Pick" || mode === "Turbo");
 
     copyBtn.classList.add("hidden");
+    if (contractBox) contractBox.classList.add("hidden");
     if (isRoomHost) {
         const btn = document.getElementById("online-spin-btn");
         btn.disabled = true;
@@ -251,11 +258,20 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
     let finished = 0;
 
     results.forEach((res, i) => {
+        if (res.playerId === currentPlayerId) {
+            myOnlineRollData = {
+                mode: mode,
+                hero: withHero && res.hero ? res.hero.name : null,
+                lane: res.role.name,
+                debuffs: res.debuffs
+            };
+        }
+
         const card = document.createElement("div");
         card.className = "party-card";
         card.innerHTML = `
             <div class="party-card-top">
-                <span>👤 ${res.name}</span>
+                <span>👤 ${res.name} ${res.playerId === currentPlayerId ? "(Ты)" : ""}</span>
                 <span class="party-card-role" id="on-role-${i}">🎲 Крутим роль...</span>
             </div>
             ${withHero ? `<div class="roulette-window" id="on-win-${i}" style="margin: 8px 0;"><div class="roulette-pointer"></div><div class="roulette-track" id="on-track-${i}"></div></div>` : ""}
@@ -292,10 +308,10 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
             lines[i + (teamRule ? 2 : 1)] = `• ${res.name}: ${withHero ? res.hero.name + " • " : ""}${res.role.name} — ${res.debuffs.join(" + ")}`;
             if (++finished === results.length) {
                 playFinalFanfare();
-                if (typeof recordSpinStat === "function") recordSpinStat();
                 lastLobbyResultText = lines.join("\n");
                 window.isSpinning = false;
                 copyBtn.classList.remove("hidden");
+                if (myOnlineRollData && contractBox) contractBox.classList.remove("hidden");
                 if (isRoomHost) {
                     const btn = document.getElementById("online-spin-btn");
                     btn.disabled = false;
@@ -304,6 +320,35 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
             }
         }, duration + 60);
     });
+}
+
+function acceptOnlineContract() {
+    if (!myOnlineRollData) return;
+    playSlotWin();
+    localStorage.setItem("dotaCurseActiveContract", JSON.stringify(myOnlineRollData));
+    const contractBox = document.getElementById("online-contract-actions");
+    if (contractBox) {
+        contractBox.innerHTML = `<div style="color:#4ade80;font-weight:700;font-size:13px;">✅ Вызов принят! После катки сдай Match ID в разделе «Соло» (окно контракта уже ждёт там).</div>`;
+    }
+}
+
+async function skipOnlineContract() {
+    playTick();
+    myOnlineRollData = null;
+    const contractBox = document.getElementById("online-contract-actions");
+    if (contractBox) {
+        contractBox.innerHTML = `<div style="color:#fbbf24;font-weight:700;font-size:13px;">⏭️ Вызов скипнут (+1 к скипам в профиль)</div>`;
+    }
+    const db = getLobbyDb();
+    if (typeof currentUser !== "undefined" && currentUser && db) {
+        const userRef = db.ref("users/" + currentUser.uid);
+        const snap = await userRef.once("value");
+        const d = snap.val() || {};
+        await userRef.update({
+            nickname: getLobbyPlayerName(),
+            skips: (d.skips || 0) + 1
+        });
+    }
 }
 
 function copyInviteLink() {
