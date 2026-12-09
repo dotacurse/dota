@@ -58,8 +58,7 @@ function toggleProfileModal() {
 function renderProfileModalContent() {
     const modal = document.getElementById("profile-modal");
     if (!modal || !currentUser) return;
-
-    const stats = JSON.parse(localStorage.getItem(`dotaStats_${currentUser.uid}`) || '{"spins":0,"riskWins":0,"riskLosses":0}');
+   const stats = JSON.parse(localStorage.getItem(`dotaStats_${currentUser.uid}`) || '{"spins":0,"riskWins":0,"riskLosses":0}');
     const avatar = currentUser.photoURL || "https://placehold.co";
 
     modal.innerHTML = `
