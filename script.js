@@ -83,25 +83,20 @@ function selectPlayType(type) {
 }
 
 function selectPartyFormat(format) {
-    playSlotWin();
+    playTick();
     if (format === "offline") {
         document.getElementById("party-mode-badge").innerText = `${selectedMode} • Офлайн`;
         document.getElementById("party-copy-btn").classList.add("hidden");
-        document.getElementById("party-results").innerHTML = "";
-        renderPartyInputs();
+        document.getElementById("team-challenge-box").classList.add("hidden");
+        if (typeof renderPartyInputs === "function") renderPartyInputs();
         showScreen("party-screen");
     } else {
-        initOnlineScreenHTML();
         document.getElementById("online-mode-badge").innerText = `${selectedMode} • Онлайн`;
-        // Автоматически подставляем ник из профиля, если он введён
-        if (typeof getProfileStats === "function") {
-            const savedNick = getProfileStats().nick;
-            const nickInput = document.getElementById("lobby-nick-input");
-            if (savedNick && nickInput && !nickInput.value) nickInput.value = savedNick;
-        }
+        if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
         showScreen("online-screen");
     }
 }
+
 
 function setFixedRole(roleName, btnEl) {
     fixedRole = roleName;
