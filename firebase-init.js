@@ -1,6 +1,6 @@
 const firebaseConfig = {
     apiKey: "AIzaSyDt9ygGp_yuOTtPmu7PquMYEQOlMjSEG-Q",
-    authDomain: "dota-curse.firebaseapp.com",
+    authDomain: "https://firebaseapp.com",
     databaseURL: "https://firebasedatabase.app",
     projectId: "dota-curse",
     storageBucket: "dota-curse.firebasestorage.app",
@@ -15,9 +15,8 @@ if (typeof firebase !== "undefined") {
     }
     window.firebaseAuth = firebase.auth();
     window.googleProvider = new firebase.auth.GoogleAuthProvider();
-    window.firebaseDB = firebase.database();
+    window.firebaseDB = firebase.database("https://firebasedatabase.app");
     if (typeof initAuthListener === "function") {
         initAuthListener();
     }
 }
-
