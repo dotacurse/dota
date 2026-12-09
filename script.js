@@ -1,3 +1,27 @@
+const SITE_SECRET_PASS = "12345";
+
+function initSiteLock() {
+    const overlay = document.getElementById("site-lock-overlay");
+    if (!overlay) return;
+    if (localStorage.getItem("dotaCurseUnlocked") === SITE_SECRET_PASS) {
+        overlay.remove();
+    }
+}
+
+function checkSiteLock() {
+    const inp = document.getElementById("site-lock-input");
+    const err = document.getElementById("site-lock-err");
+    if (!inp) return;
+    if (inp.value === SITE_SECRET_PASS) {
+        localStorage.setItem("dotaCurseUnlocked", SITE_SECRET_PASS);
+        const overlay = document.getElementById("site-lock-overlay");
+        if (overlay) overlay.remove();
+    } else if (err) {
+        err.style.display = "block";
+    }
+}
+
+initSiteLock();
 let selectedMode = "All Pick";
 let fixedRole = "random";
 let lastResultText = "";

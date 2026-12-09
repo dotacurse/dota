@@ -154,3 +154,13 @@
     <script src="script.js?v=15"></script>
 </body>
 </html>
+    <div id="site-lock-overlay" style="position:fixed;inset:0;z-index:99999;background:#090d16;display:flex;align-items:center;justify-content:center;padding:20px;">
+        <div style="background:rgba(15,23,42,0.95);border:1px solid rgba(56,189,248,0.4);border-radius:18px;padding:28px 24px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+            <div style="font-size:34px;margin-bottom:8px;">🔒</div>
+            <h2 style="margin:0 0 6px;font-size:20px;color:#f8fafc;">Закрытый доступ</h2>
+            <p style="margin:0 0 16px;font-size:13px;color:#94a3b8;">Сайт временно на техработах.<br>Введи пароль для входа:</p>
+            <input type="password" id="site-lock-input" placeholder="Пароль..." style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:#0f172a;color:#fff;font-size:15px;margin-bottom:10px;outline:none;" onkeydown="if(event.key==='Enter') checkSiteLock()">
+            <button onclick="checkSiteLock()" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;font-weight:800;font-size:14px;cursor:pointer;">Войти на сайт</button>
+            <div id="site-lock-err" style="color:#f87171;font-size:12px;margin-top:8px;display:none;">❌ Неверный пароль</div>
+        </div>
+    </div>
