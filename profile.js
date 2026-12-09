@@ -8,6 +8,15 @@ function getDisplayNick() {
     return "Игрок";
 }
 
+function getProfileDb() {
+    if (window.firebaseDB) return window.firebaseDB;
+    if (typeof firebase !== "undefined" && firebase.database) {
+        window.firebaseDB = firebase.database();
+        return window.firebaseDB;
+    }
+    return null;
+}
+
 function renderAuthHeader() {
     const slot = document.getElementById("auth-header-slot");
     if (!slot) return;
@@ -33,7 +42,7 @@ function renderAuthHeader() {
 function loginWithGoogle() {
     playTick();
     if (typeof firebase === "undefined" || !firebase.auth) {
-        alert("Библиотека Firebase ещё загружается — обнови страницу (Ctrl + F5).");
+        alert("Firebase ещё загружается — обнови страницу (Ctrl + F5).");
         return;
     }
     const auth = window.firebaseAuth || firebase.auth();
@@ -77,8 +86,9 @@ function saveProfileSettings() {
     localStorage.setItem("dotaCurseCustomNick", val);
     localStorage.setItem("dotaCurseSteamId", sId);
 
-    if (currentUser && window.firebaseDB) {
-        window.firebaseDB.ref(`users/${currentUser.uid}`).update({
+    const db = getProfileDb();
+    if (currentUser && db) {
+        db.ref("users/" + currentUser.uid).update({
             nickname: val || getDisplayNick(),
             steamId: sId
         });
@@ -93,58 +103,47 @@ function saveProfileSettings() {
 }
 
 async function verifyDotaMatch() {
-    if (!currentUser || !window.firebaseDB) return alert("Сначала войди в аккаунт!");
+    const db = getProfileDb();
+    if (!currentUser || !db) return alert("Сначала войди в аккаунт!");
     const steamId = (document.getElementById("profile-steam-input").value || userSteamId).trim().replace(/\D/g, "");
     const matchId = document.getElementById("profile-match-input").value.trim().replace(/\D/g, "");
     const statusEl = document.getElementById("match-verify-status");
     const btn = document.getElementById("verify-match-btn");
 
-    if (!steamId) return alert("Сначала впиши свой Steam ID32 (цифры из профиля Доты/Dotabuff) и нажми Сохранить!");
+    if (!steamId) return alert("Сначала впиши свой Steam ID32 и нажми Сохранить!");
     if (matchId.length < 8) return alert("Введи корректный ID матча (обычно 10 цифр)!");
 
     btn.disabled = true;
     statusEl.style.color = "#38bdf8";
-    statusEl.innerText = "⏳ Проверяем матч через серверы Dota 2 (OpenDota)...";
+    statusEl.innerText = "⏳ Проверяем матч через OpenDota...";
 
     try {
-        const usedSnap = await window.firebaseDB.ref(`usedMatches/${matchId}`).once("value");
-        if (usedSnap.exists()) {
-            throw new Error("Этот Match ID уже был засчитан ранее!");
-        }
+        const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
+        if (usedSnap.exists()) throw new Error("Этот Match ID уже был засчитан ранее!");
 
-        const apiUrl = https://api.opendota.com/api/matches/matchId;
-        const res = await fetch(apiUrl);
-
-        if (!res.ok) throw new Error("Матч не найден (проверь ID или открой историю матчей в настройках Доты).");
+        const host = "api." + "opendota.com";
+        const res = await fetch("https://" + host + "/api/matches/" + matchId);
+        if (!res.ok) throw new Error("Матч не найден (проверь ID или открой историю матчей в Доте).");
         const match = await res.json();
 
         const player = (match.players || []).find(p => String(p.account_id) === String(steamId));
-        if (!player) {
-            throw new Error("Твой Steam ID не найден среди игроков этого матча!");
-        }
+        if (!player) throw new Error("Твой Steam ID не найден среди игроков этого матча!");
 
         const isRadiant = player.player_slot < 128;
         const isWin = (isRadiant && match.radiant_win) || (!isRadiant && !match.radiant_win);
 
-        await window.firebaseDB.ref(`usedMatches/${matchId}`).set({
-            uid: currentUser.uid,
-            win: isWin,
-            at: Date.now()
-        });
+        await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, win: isWin, at: Date.now() });
 
-        const userRef = window.firebaseDB.ref(`users/${currentUser.uid}`);
+        const userRef = db.ref("users/" + currentUser.uid);
         const uSnap = await userRef.once("value");
         const uData = uSnap.val() || {};
-        const newGames = (uData.games || 0) + 1;
-        const newWins = (uData.wins || 0) + (isWin ? 1 : 0);
-        const newLosses = (uData.losses || 0) + (isWin ? 0 : 1);
 
         await userRef.update({
             nickname: getDisplayNick(),
             steamId: steamId,
-            games: newGames,
-            wins: newWins,
-            losses: newLosses
+            games: (uData.games || 0) + 1,
+            wins: (uData.wins || 0) + (isWin ? 1 : 0),
+            losses: (uData.losses || 0) + (isWin ? 0 : 1)
         });
 
         playFinalFanfare();
@@ -200,8 +199,9 @@ function renderProfileModalContent() {
         <button class="logout-btn" onclick="logoutGoogle()">🚪 Выйти из аккаунта</button>
     `;
 
-    if (window.firebaseDB) {
-        window.firebaseDB.ref(`users/${currentUser.uid}`).once("value").then(snap => {
+    const db = getProfileDb();
+    if (db) {
+        db.ref("users/" + currentUser.uid).once("value").then(snap => {
             const d = snap.val() || {};
             if (document.getElementById("st-games")) document.getElementById("st-games").innerText = d.games || 0;
             if (document.getElementById("st-wins")) document.getElementById("st-wins").innerText = d.wins || 0;
@@ -212,23 +212,25 @@ function renderProfileModalContent() {
 
 function initLeaderboardListener() {
     const listEl = document.getElementById("leaderboard-list");
-    if (!listEl || !window.firebaseDB) return;
+    const db = getProfileDb();
+    if (!listEl || !db) return;
 
-    window.firebaseDB.ref("users").orderByChild("games").limitToLast(5).on("value", snap => {
+    db.ref("users").on("value", snap => {
         const rows = [];
         snap.forEach(child => {
             const val = child.val();
             if (val && (val.games || 0) > 0) rows.push(val);
         });
         rows.sort((a, b) => (b.games || 0) - (a.games || 0));
+        const top5 = rows.slice(0, 5);
 
-        if (rows.length === 0) {
+        if (top5.length === 0) {
             listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Сдай первый Match ID в профиле!</div>`;
             return;
         }
 
         const medals = ["🥇", "🥈", "🥉", "4.", "5."];
-        listEl.innerHTML = rows.map((u, idx) => `
+        listEl.innerHTML = top5.map((u, idx) => `
             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
                 <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;">${medals[idx]} ${u.nickname || "Игрок"}</span>
                 <span style="color:#38bdf8;font-weight:800;font-size:12px;">⚔️ ${u.games} игр</span>
@@ -241,12 +243,14 @@ function recordSpinStat() {}
 function recordRiskStat() {}
 
 function initAuthListener() {
+    initLeaderboardListener();
     if (typeof firebase !== "undefined" && firebase.auth) {
         const auth = window.firebaseAuth || firebase.auth();
         auth.onAuthStateChanged((user) => {
             currentUser = user;
-            if (user && window.firebaseDB) {
-                window.firebaseDB.ref(`users/${user.uid}`).once("value").then(snap => {
+            const db = getProfileDb();
+            if (user && db) {
+                db.ref("users/" + user.uid).once("value").then(snap => {
                     const d = snap.val() || {};
                     if (d.nickname) {
                         customNickname = d.nickname;
@@ -261,7 +265,6 @@ function initAuthListener() {
             } else {
                 renderAuthHeader();
             }
-            initLeaderboardListener();
         });
     } else {
         renderAuthHeader();
