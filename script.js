@@ -1,4 +1,4 @@
-const SITE_SECRET_PASS = "12345";
+const SITE_SECRET_PASS = "12780";
 
 function initSiteLock() {
     const overlay = document.getElementById("site-lock-overlay");
