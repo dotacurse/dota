@@ -262,6 +262,7 @@ function runSyncedOnlineRoulette(results, teamRule, mode) {
             myOnlineRollData = {
                 mode: mode,
                 hero: withHero && res.hero ? res.hero.name : null,
+                heroSlug: withHero && res.hero && typeof extractHeroSlug === "function" ? extractHeroSlug(res.hero) : null,
                 lane: res.role.name,
                 debuffs: res.debuffs
             };

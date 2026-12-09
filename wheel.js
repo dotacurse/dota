@@ -1,5 +1,11 @@
 let pendingSpinData = null;
 
+function extractHeroSlug(heroObj) {
+    if (!heroObj || !heroObj.img) return null;
+    const match = heroObj.img.match(/\/([^\/]+)\.(png|jpg|webp)$/i);
+    return match ? match[1].toLowerCase() : null;
+}
+
 function shuffle(array) {
     const arr = [...array];
     for (let i = arr.length - 1; i > 0; i--) {
@@ -132,6 +138,7 @@ async function spin() {
         pendingSpinData = {
             mode: selectedMode,
             hero: chosenHero ? chosenHero.name : null,
+            heroSlug: chosenHero ? extractHeroSlug(chosenHero) : null,
             lane: chosenLane.name,
             debuffs: chosenDebuffs
         };
@@ -202,7 +209,6 @@ function renderActiveContractState() {
         document.getElementById("active-contract-info").innerHTML = `${heroTxt}Роль: <b>${c.lane}</b><br>💀 ${c.debuffs.join(" + ")}`;
     }
 }
-
 async function submitContractMatch() {
     const db = typeof getProfileDb === "function" ? getProfileDb() : window.firebaseDB;
     if (typeof currentUser === "undefined" || !currentUser || !db) {
@@ -217,11 +223,14 @@ async function submitContractMatch() {
     const matchId = document.getElementById("contract-match-input").value.trim().replace(/\D/g, "");
     if (matchId.length < 8) return alert("Введи корректный Match ID (обычно 10 цифр)!");
 
+    const rawContract = localStorage.getItem("dotaCurseActiveContract");
+    const contract = rawContract ? JSON.parse(rawContract) : null;
+
     const btn = document.getElementById("contract-verify-btn");
     const statusEl = document.getElementById("contract-status-msg");
     btn.disabled = true;
     statusEl.style.color = "#38bdf8";
-    statusEl.innerText = "⏳ Проверяем матч через серверы Dota 2...";
+    statusEl.innerText = "⏳ Проверяем матч и героя через серверы Dota 2...";
 
     try {
         const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
@@ -235,15 +244,48 @@ async function submitContractMatch() {
         const player = (match.players || []).find(p => String(p.account_id) === String(steamId));
         if (!player) throw new Error("Твой Steam ID не найден среди игроков этого матча!");
 
-        const isRadiant = player.player_slot < 128;
-        const isWin = (isRadiant && match.radiant_win) || (!isRadiant && !match.radiant_win);
-
-        await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, win: isWin, at: Date.now() });
+        let wrongHero = false;
+        let playedHeroName = "";
+        if (contract && contract.heroSlug) {
+            const heroesRes = await fetch("https://" + host + "/api/heroes");
+            if (heroesRes.ok) {
+                const allHeroes = await heroesRes.json();
+                const playedHero = allHeroes.find(h => h.id === player.hero_id);
+                if (playedHero) {
+                    playedHeroName = playedHero.localized_name;
+                    const actualSlug = playedHero.name.replace("npc_dota_hero_", "").toLowerCase();
+                    if (actualSlug !== contract.heroSlug) {
+                        wrongHero = true;
+                    }
+                }
+            }
+        }
 
         const userRef = db.ref("users/" + currentUser.uid);
         const uSnap = await userRef.once("value");
         const d = uSnap.val() || {};
 
+        if (wrongHero) {
+            await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, skipped: true, at: Date.now() });
+            await userRef.update({
+                nickname: typeof getDisplayNick === "function" ? getDisplayNick() : "Игрок",
+                steamId: steamId,
+                skips: (d.skips || 0) + 1
+            });
+
+            playTick();
+            localStorage.removeItem("dotaCurseActiveContract");
+            pendingSpinData = null;
+            statusEl.style.color = "#fbbf24";
+            statusEl.innerText = `⚠️ Ты пикнул ${playedHeroName} вместо ${contract.hero}! Засчитан СКИП (+1 к скипам).`;
+            setTimeout(() => { renderActiveContractState(); }, 3000);
+            return;
+        }
+
+        const isRadiant = player.player_slot < 128;
+        const isWin = (isRadiant && match.radiant_win) || (!isRadiant && !match.radiant_win);
+
+        await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, win: isWin, at: Date.now() });
         await userRef.update({
             nickname: typeof getDisplayNick === "function" ? getDisplayNick() : "Игрок",
             steamId: steamId,
@@ -257,8 +299,8 @@ async function submitContractMatch() {
         pendingSpinData = null;
 
         statusEl.style.color = isWin ? "#4ade80" : "#f87171";
-        statusEl.innerText = isWin ? "✅ Победа засчитана! Можешь крутить дальше." : "💀 Поражение засчитано! Можешь крутить дальше.";
-        setTimeout(() => { renderActiveContractState(); }, 2000);
+        statusEl.innerText = isWin ? "✅ Герой совпал, победа засчитана! (+1 к играм и победам)" : "💀 Герой совпал, поражение засчитано! (+1 к играм и лузам)";
+        setTimeout(() => { renderActiveContractState(); }, 2500);
     } catch (e) {
         statusEl.style.color = "#f87171";
         statusEl.innerText = "❌ " + e.message;
