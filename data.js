@@ -1,4 +1,4 @@
-const cdn = "https://steamstatic.com/apps/dota2/images/dota_react/heroes/";
+const cdn = "heroes/";
 
 const heroes = [
     { name: "Abaddon", img: cdn + "abaddon.png" }, { name: "Alchemist", img: cdn + "alchemist.png" },
