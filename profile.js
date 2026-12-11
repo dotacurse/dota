@@ -276,3 +276,48 @@ window.addEventListener("click", (e) => {
 });
 
 initAuthListener();
+function initLiveFeedListener() {
+    const feedEl = document.getElementById("live-feed-list");
+    const totalEl = document.getElementById("total-site-games");
+    const db = getProfileDb();
+    if (!feedEl || !db) return;
+
+    db.ref("users").on("value", snap => {
+        let sumGames = 0;
+        const namesMap = {};
+        snap.forEach(c => {
+            const u = c.val() || {};
+            sumGames += (u.games || 0);
+            namesMap[c.key] = u.nickname || "Игрок";
+        });
+        if (totalEl) totalEl.innerText = `Всего: ${sumGames} игр`;
+
+        db.ref("usedMatches").orderByChild("at").limitToLast(5).once("value").then(mSnap => {
+            const events = [];
+            mSnap.forEach(mc => {
+                const m = mc.val();
+                if (m) events.push({ id: mc.key, ...m });
+            });
+            events.reverse();
+
+            if (events.length === 0) {
+                feedEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;">Пока нет сданных матчей.<br>Стань первым!</div>`;
+                return;
+            }
+
+            feedEl.innerHTML = events.map(ev => {
+                const who = namesMap[ev.uid] || "Игрок";
+                const badge = ev.skipped
+                    ? `<span style="color:#fbbf24;">⏭️ Скип</span>`
+                    : (ev.win ? `<span style="color:#4ade80;">✅ Победа</span>` : `<span style="color:#f87171;">💀 Луз</span>`);
+                return `
+                    <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);">
+                        <span style="font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;">${who}</span>
+                        <span style="font-weight:800;font-size:11px;">${badge}</span>
+                    </div>
+                `;
+            }).join("");
+        });
+    });
+}
+initLiveFeedListener();
