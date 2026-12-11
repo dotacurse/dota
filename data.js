@@ -64,7 +64,8 @@ const heroes = [
     { name: "Weaver", img: cdn + "weaver.png" }, { name: "Windranger", img: cdn + "windrunner.png" },
     { name: "Winter Wyvern", img: cdn + "winter_wyvern.png" }, { name: "Witch Doctor", img: cdn + "witch_doctor.png" },
     { name: "Wraith King", img: cdn + "skeleton_king.png" }, { name: "Zeus", img: cdn + "zuus.png" },
-    { name: "Bex", img: "bex.png" }
+    { name: "Bex", img: cdn + "bex.png" }
+
 ];
 
 const lanes = [
