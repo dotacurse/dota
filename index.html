@@ -7,6 +7,18 @@
     <link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
+    <div id="site-lock-overlay" style="position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 50% 0%, #162238 0%, #060911 80%);display:flex;align-items:center;justify-content:center;padding:20px;">
+        <div style="background:rgba(15,23,42,0.96);border:1px solid rgba(56,189,248,0.4);border-radius:20px;padding:30px 24px;max-width:350px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.85);">
+            <div style="font-size:36px;margin-bottom:8px;">🔒</div>
+            <div style="font-size:11px;letter-spacing:2px;color:#38bdf8;font-weight:800;margin-bottom:4px;">DOTA CURSE • CLOSED BETA</div>
+            <h2 style="margin:0 0 8px;font-size:21px;color:#f8fafc;">Закрытый доступ</h2>
+            <p style="margin:0 0 18px;font-size:13px;color:#94a3b8;line-height:1.45;">Сайт временно закрыт на обновление.<br>Введи секретный пароль для входа:</p>
+            <input type="password" id="site-lock-input" placeholder="Пароль..." style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(56,189,248,0.4);background:#090d16;color:#fff;font-size:15px;margin-bottom:12px;outline:none;" onkeydown="if(event.key==='Enter') checkSiteLock()">
+            <button onclick="checkSiteLock()" style="width:100%;padding:12px;border:none;border-radius:12px;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 8px 20px rgba(37,99,235,0.4);">Войти на сайт</button>
+            <div id="site-lock-err" style="color:#f87171;font-size:12px;margin-top:10px;display:none;">❌ Неверный пароль</div>
+        </div>
+    </div>
+
     <div class="bg-glow bg-glow-1"></div>
     <div class="bg-glow bg-glow-2"></div>
     <canvas id="snow-canvas" class="snow-layer"></canvas>
