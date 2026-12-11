@@ -15,7 +15,7 @@ if (typeof firebase !== "undefined") {
     const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
     window.firebaseAuth = firebase.auth();
     window.googleProvider = new firebase.auth.GoogleAuthProvider();
-    window.firebaseDB = firebase.database(dbUrl);
+    window.firebaseDB = firebase.database();
     if (typeof initAuthListener === "function") {
         initAuthListener();
     }
