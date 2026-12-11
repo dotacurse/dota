@@ -2,13 +2,20 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DOTA CURSE — Рулетка Челленджей</title>
-    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
     <canvas id="snow-canvas" class="snow-layer"></canvas>
     <div id="reactions-layer" class="reactions-layer"></div>
-    <div class="top-center-title"><h1>☠️ DOTA CURSE ☠️</h1></div>
+
+    <div class="top-center-title">
+        <div class="brand-sub">DOTA 2 CHALLENGE LAUNCHER</div>
+        <h1>☠️ DOTA CURSE ☠️</h1>
+    </div>
 
     <div class="corner-top-right">
         <div style="display: flex; align-items: center; gap: 10px;">
@@ -36,18 +43,29 @@
         </div>
     </div>
 
-    <div id="start-screen" class="screen corner-bottom-right home-only start-hero-card">
-        <div class="start-tag">⚔️ CHALLENGE ROULETTE</div>
-        <p class="start-lead">
-            Испытай удачу перед поиском катки. Выкрути себе или всему отряду <span class="hl-gold">случайного героя</span>, <span class="hl-pink">позицию</span> и <span class="hl-red">жёсткое проклятие</span> на игру.
-        </p>
-        <div class="start-btn-wrap">
-            <button class="btn start-fancy-btn" onclick="goToCategory()">
-                <span>⚔️ НАЧАТЬ ИГРУ</span>
-            </button>
+    <div id="start-screen" class="screen home-only home-center-hub">
+        <div class="hub-card">
+            <div class="start-tag">⚔️ SEASON 1 • CHALLENGE ROULETTE</div>
+            <h2 class="hub-title">Испытай удачу перед каткой</h2>
+            <p class="start-lead">
+                Выкрути себе или всему отряду <span class="hl-gold">случайного героя</span>, <span class="hl-pink">позицию</span> и <span class="hl-red">жёсткое проклятие</span>. Пройди калибровку и забирай топ рейтинга!
+            </p>
+
+            <div class="daily-showcase-box">
+                <div class="daily-showcase-head">
+                    <span>⚡ ПРОКЛЯТИЕ ДНЯ (x2 MMR)</span>
+                    <span id="home-daily-timer" class="daily-timer">⏳ 00:00:00</span>
+                </div>
+                <div id="home-daily-text" class="daily-showcase-text">Загрузка задания дня...</div>
+            </div>
+
+            <div class="start-btn-wrap">
+                <button class="btn start-fancy-btn" onclick="goToCategory()">
+                    <span>⚔️ НАЧАТЬ ИГРУ</span>
+                </button>
+            </div>
         </div>
     </div>
-
     <div class="container">
         <div id="category-screen" class="screen hidden">
             <div class="top-bar"><button class="back-btn" onclick="backToStart()">← На главную</button><div class="mode-badge">Шаг 1 из 3</div></div>
@@ -80,6 +98,7 @@
                 <button class="mode-btn" onclick="selectPlayType('party')">👥 Пати<span class="mode-desc">Играть с друзьями (2–5 чел)</span></button>
             </div>
         </div>
+
         <div id="party-mode-screen" class="screen hidden">
             <div class="top-bar"><button class="back-btn" onclick="backToType()">← Назад</button><div class="mode-badge" id="pm-mode-badge">All Pick • Пати</div></div>
             <h1 style="font-size: 26px;">Формат пати</h1>
@@ -172,16 +191,16 @@
     <script src="firebase-app-compat.js"></script>
     <script src="firebase-auth-compat.js"></script>
     <script src="firebase-database-compat.js"></script>
-    <script src="firebase-init.js?v=28"></script>
+    <script src="firebase-init.js?v=30"></script>
 
-    <script src="data.js?v=28"></script>
-    <script src="sound.js?v=28"></script>
-    <script src="party.js?v=28"></script>
-    <script src="lobby.js?v=28"></script>
-    <script src="risk.js?v=28"></script>
-    <script src="social.js?v=28"></script>
-    <script src="wheel.js?v=28"></script>
-    <script src="script.js?v=28"></script>
-    <script src="profile.js?v=28"></script>
+    <script src="data.js?v=30"></script>
+    <script src="sound.js?v=30"></script>
+    <script src="party.js?v=30"></script>
+    <script src="lobby.js?v=30"></script>
+    <script src="risk.js?v=30"></script>
+    <script src="social.js?v=30"></script>
+    <script src="wheel.js?v=30"></script>
+    <script src="script.js?v=30"></script>
+    <script src="profile.js?v=30"></script>
 </body>
 </html>
