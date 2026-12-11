@@ -1,8 +1,8 @@
-const dbUrl = "https://" + "dota-curse-default-rtdb" + ".europe-west1.firebasedatabase.app";
+const dbUrl = "https://dota-curse-default-rtdb.europe-west1.firebasedatabase.app";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDt9ygGp_yuOTtPmu7PquMYEQOlMjSEG-Q",
-    authDomain: "https://firebaseapp.com",
+    authDomain: "dota-curse.firebaseapp.com",
     databaseURL: dbUrl,
     projectId: "dota-curse",
     storageBucket: "dota-curse.firebasestorage.app",
