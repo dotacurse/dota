@@ -195,3 +195,150 @@ window.addEventListener("DOMContentLoaded", () => {
         showScreen("online-screen");
     }
 });
+// === ГЕНЕРАТОР PNG-КАРТОЧКИ РЕЗУЛЬТАТА ===
+(function initCardShareObserver() {
+    const copyBtn = document.getElementById("copy-btn");
+    const cardBtn = document.getElementById("share-card-btn");
+    if (!copyBtn || !cardBtn) return;
+
+    const syncVisibility = () => {
+        if (copyBtn.classList.contains("hidden")) {
+            cardBtn.classList.add("hidden");
+        } else {
+            cardBtn.classList.remove("hidden");
+        }
+    };
+
+    const obs = new MutationObserver(syncVisibility);
+    obs.observe(copyBtn, { attributes: true, attributeFilter: ["class"] });
+    syncVisibility();
+})();
+
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+    const words = text.split(" ");
+    let line = "";
+    const lines = [];
+    for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + " ";
+        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+            lines.push(line.trim());
+            line = words[n] + " ";
+        } else {
+            line = testLine;
+        }
+    }
+    lines.push(line.trim());
+    lines.forEach((l, idx) => {
+        ctx.fillText(l, x, y + idx * lineHeight);
+    });
+    return lines.length;
+}
+
+function downloadCurseCard() {
+    const debuffEl = document.getElementById("debuff");
+    const modeBadge = document.getElementById("current-mode-badge");
+    const debuffText = debuffEl ? debuffEl.innerText.trim() : "Проклятие не найдено";
+    const modeText = modeBadge ? modeBadge.innerText.trim() : "DOTA CURSE";
+
+    const getCenterItem = (winId, trackId) => {
+        const win = document.getElementById(winId);
+        const track = document.getElementById(trackId);
+        if (!win || !track) return null;
+        const winRect = win.getBoundingClientRect();
+        const centerX = winRect.left + winRect.width / 2;
+        let closest = null;
+        let minDist = Infinity;
+        Array.from(track.children).forEach(el => {
+            const r = el.getBoundingClientRect();
+            const d = Math.abs((r.left + r.width / 2) - centerX);
+            if (d < minDist) {
+                minDist = d;
+                closest = el;
+            }
+        });
+        return closest;
+    };
+
+    const heroCard = getCenterItem("win-hero", "track-hero");
+    const laneCard = getCenterItem("win-lane", "track-lane");
+
+    const heroName = heroCard ? heroCard.innerText.trim() : "Случайный герой";
+    const laneName = laneCard ? laneCard.innerText.trim() : "Любая роль";
+    const heroImgEl = heroCard ? heroCard.querySelector("img") : null;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 860;
+    canvas.height = 460;
+    const ctx = canvas.getContext("2d");
+
+    const bgGrad = ctx.createLinearGradient(0, 0, 860, 460);
+    bgGrad.addColorStop(0, "#090d16");
+    bgGrad.addColorStop(0.5, "#111827");
+    bgGrad.addColorStop(1, "#1e1b4b");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 860, 460);
+
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, 832, 432);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText("DOTA 2 CHALLENGE ROULETTE • " + modeText.toUpperCase(), 38, 48);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 32px sans-serif";
+    ctx.fillText("☠️ DOTA CURSE", 38, 86);
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(38, 110, 784, 118);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(38, 110, 784, 118);
+
+    let textOffsetX = 62;
+    if (heroImgEl && heroImgEl.complete && heroImgEl.naturalWidth > 0) {
+        try {
+            ctx.drawImage(heroImgEl, 54, 124, 156, 90);
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(54, 124, 156, 90);
+            textOffsetX = 230;
+        } catch (e) {}
+    }
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText("ВЫПАВШИЙ ГЕРОЙ И ПОЗИЦИЯ", textOffsetX, 142);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 28px sans-serif";
+    ctx.fillText(heroName, textOffsetX, 176);
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText(laneName, textOffsetX, 208);
+
+    ctx.fillStyle = "rgba(127, 29, 29, 0.28)";
+    ctx.fillRect(38, 246, 784, 152);
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(38, 246, 784, 152);
+
+    ctx.fillStyle = "#fda4af";
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText("🔥 ПРОКЛЯТИЕ НА КАТКУ", 58, 274);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 22px sans-serif";
+    wrapCanvasText(ctx, debuffText, 58, 308, 744, 30);
+
+    ctx.fillStyle = "#64748b";
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText("Испытай свою удачу перед каткой • DOTA CURSE", 38, 428);
+
+    const link = document.createElement("a");
+    link.download = `dota-curse-${heroName.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+}
