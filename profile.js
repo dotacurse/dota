@@ -37,14 +37,14 @@ function renderAuthHeader() {
         const avatar = currentUser.photoURL || "https://placehold.co";
         const nick = getDisplayNick();
         const adminBtnHtml = isUserAdmin()
-            ? `<button class="user-chip-btn" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.18); color: #fca5a5;" onclick="toggleAdminModal()" title="Панель администратора">🛡️ Админ</button>`
+            ? `<button class="user-chip-btn" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.22); color: #fca5a5; padding: 6px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0;" onclick="toggleAdminModal()" title="Панель модератора">🛡️ Админ</button>`
             : "";
 
         slot.innerHTML = `
             ${adminBtnHtml}
-            <button class="user-chip-btn" onclick="toggleProfileModal()" title="Открыть профиль">
-                <img src="${avatar}" alt="Avatar">
-                <span>${nick}</span>
+            <button class="user-chip-btn" style="padding: 5px 10px; font-size: 12px; max-width: 155px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;" onclick="toggleProfileModal()" title="Открыть профиль">
+                <img src="${avatar}" alt="Avatar" style="width: 22px; height: 22px;">
+                <span style="overflow: hidden; text-overflow: ellipsis;">${nick}</span>
             </button>
         `;
     } else {
@@ -55,6 +55,7 @@ function renderAuthHeader() {
         `;
     }
 }
+
 
 function loginWithGoogle() {
     playTick();
@@ -202,23 +203,21 @@ function ensureAdminModal() {
     if (!backdrop) {
         backdrop = document.createElement("div");
         backdrop.id = "admin-modal-backdrop";
-        backdrop.className = "hidden";
-        backdrop.style.cssText = "position:fixed;inset:0;z-index:99990;background:rgba(3,7,18,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;";
+        backdrop.style.cssText = "position:fixed;inset:0;z-index:99990;background:rgba(3,7,18,0.88);display:none;align-items:center;justify-content:center;padding:16px;";
         backdrop.addEventListener("click", (e) => {
             if (e.target === backdrop) {
-                backdrop.classList.add("hidden");
+                backdrop.style.display = "none";
             }
         });
 
         const adm = document.createElement("div");
         adm.id = "admin-modal";
-        adm.style.cssText = "width:100%;max-width:440px;background:linear-gradient(180deg,#0f172a 0%,#090d16 100%);border:2px solid #ef4444;border-radius:18px;padding:22px;box-shadow:0 20px 55px rgba(239,68,68,0.35);color:#f8fafc;position:relative;";
+        adm.style.cssText = "width:100%;max-width:440px;background:#0f172a;border:2px solid #ef4444;border-radius:18px;padding:20px;box-shadow:0 12px 35px rgba(0,0,0,0.85);color:#f8fafc;position:relative;";
         backdrop.appendChild(adm);
         document.body.appendChild(backdrop);
     }
     return document.getElementById("admin-modal");
 }
-
 function toggleAdminModal() {
     if (!isUserAdmin()) return;
     playTick();
@@ -228,8 +227,9 @@ function toggleAdminModal() {
     ensureAdminModal();
     const backdrop = document.getElementById("admin-modal-backdrop");
     if (!backdrop) return;
-    backdrop.classList.toggle("hidden");
-    if (!backdrop.classList.contains("hidden")) {
+    const isHidden = backdrop.style.display === "none" || backdrop.style.display === "";
+    backdrop.style.display = isHidden ? "flex" : "none";
+    if (isHidden) {
         renderAdminModalContent();
     }
 }

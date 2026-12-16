@@ -17,11 +17,12 @@
         <h1>☠️ DOTA CURSE ☠️</h1>
     </div>
 
-    <div class="corner-top-right">
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <div id="auth-header-slot"></div>
-            <button class="gear-btn" id="settings-gear-btn" onclick="toggleSettingsMenu()" title="Настройки">⚙️</button>
+        <div class="corner-top-right" style="top: 14px; right: 16px; z-index: 1000;">
+        <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap;">
+            <div id="auth-header-slot" style="display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;"></div>
+            <button class="gear-btn" id="settings-gear-btn" onclick="toggleSettingsMenu()" title="Настройки" style="flex-shrink: 0;">⚙️</button>
         </div>
+
         <div id="settings-dropdown" class="settings-dropdown hidden">
             <div class="settings-drop-title">Настройки сайта</div>
             <button class="drop-item-btn" id="theme-toggle" onclick="cycleTheme()">🎨 Тема: Киберпанк</button>
@@ -31,7 +32,8 @@
         <div id="profile-modal" class="profile-modal hidden"></div>
     </div>
 
-    <div class="corner-top-left home-only">
+        <div class="corner-right-feed home-only" style="top: 74px;">
+
         <div class="leaderboard-box" id="leaderboard-box" style="margin-top: 0;">
             <div style="display: flex; gap: 6px; margin-bottom: 10px;">
                 <button id="lb-tab-games" class="role-pill active" style="flex: 1; padding: 6px 8px; font-size: 12px;" onclick="switchLeaderboardTab('games')">⚔️ Игры</button>
