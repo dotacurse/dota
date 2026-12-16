@@ -286,19 +286,23 @@ function renderAdminModalContent() {
             <input type="text" id="admin-ban-nick" list="admin-users-datalist" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:9px 11px;font-size:13px;" maxlength="25" placeholder="Введи или выбери ник...">
             <datalist id="admin-users-datalist">${nickOptionsHtml}</datalist>
 
-            <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Срок блокировки</label>
-            <select id="admin-ban-duration" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:9px 11px;font-size:13px;background:#090d16;color:#fff;">
-                <option value="1">⏳ На 1 час</option>
-                <option value="24" selected>⏳ На 24 часа (1 день)</option>
-                <option value="168">⏳ На 7 дней (неделя)</option>
-                <option value="0">💀 Навсегда (Пермач)</option>
-            </select>
+                       <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Срок блокировки</label>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <input type="number" id="admin-ban-amount" class="profile-nick-input" style="width:95px;box-sizing:border-box;padding:9px 11px;font-size:13px;" min="1" max="9999" value="24" placeholder="Число">
+                <select id="admin-ban-unit" class="profile-nick-input" style="flex:1;box-sizing:border-box;padding:9px 11px;font-size:13px;background:#090d16;color:#fff;" onchange="document.getElementById('admin-ban-amount').disabled = (this.value === 'perm');">
+                    <option value="minutes">⏱️ Минут</option>
+                    <option value="hours" selected>⏳ Часов</option>
+                    <option value="days">📅 Дней</option>
+                    <option value="perm">💀 Навсегда (Пермач)</option>
+                </select>
+            </div>
 
             <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Причина бана</label>
             <input type="text" id="admin-ban-reason" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:9px 11px;font-size:13px;" maxlength="90" placeholder="Например: Абуз Match ID...">
 
             <button onclick="adminBanPlayer()" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;font-weight:900;font-size:13px;cursor:pointer;">🔨 ВЫДАТЬ БАН ИГРОКУ</button>
         </div>
+
 
         <div style="text-align:left;">
             <div style="font-size:11px;color:#94a3b8;font-weight:800;margin-bottom:8px;text-transform:uppercase;display:flex;justify-content:space-between;">
@@ -313,7 +317,8 @@ function renderAdminModalContent() {
 function adminBanPlayer() {
     if (!isUserAdmin()) return;
     const nickInp = document.getElementById("admin-ban-nick");
-    const durSel = document.getElementById("admin-ban-duration");
+    const amountInp = document.getElementById("admin-ban-amount");
+    const unitSel = document.getElementById("admin-ban-unit");
     const reasonInp = document.getElementById("admin-ban-reason");
     const db = getProfileDb();
 
@@ -324,9 +329,16 @@ function adminBanPlayer() {
         return;
     }
 
+    const unit = unitSel ? unitSel.value : "hours";
+    const amount = Math.max(1, parseInt(amountInp ? amountInp.value : "1", 10) || 1);
+
+    let durationMs = 0;
+    if (unit === "minutes") durationMs = amount * 60 * 1000;
+    else if (unit === "hours") durationMs = amount * 3600 * 1000;
+    else if (unit === "days") durationMs = amount * 86400 * 1000;
+
+    const until = unit === "perm" ? 0 : Date.now() + durationMs;
     const key = normalizeNickKey(rawNick);
-    const hours = parseInt(durSel ? durSel.value : "24", 10);
-    const until = hours > 0 ? Date.now() + hours * 3600 * 1000 : 0;
     const reason = (reasonInp && reasonInp.value.trim()) ? reasonInp.value.trim() : "Нарушение правил DOTA CURSE";
     const modNick = getDisplayNick();
 
@@ -343,6 +355,7 @@ function adminBanPlayer() {
         if (reasonInp) reasonInp.value = "";
     });
 }
+
 
 function adminUnbanPlayer(key) {
     if (!isUserAdmin()) return;
