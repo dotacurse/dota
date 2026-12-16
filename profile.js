@@ -196,20 +196,27 @@ function renderProfileModalContent() {
         });
     }
 }
-// === АДМИН-ПАНЕЛЬ И СИСТЕМА БАНОВ ПО НИКУ ===
+// === АДМИН-ПАНЕЛЬ И СИСТЕМА БАНОВ ПО НИКУ (V2.0) ===
 function ensureAdminModal() {
-    let adm = document.getElementById("admin-modal");
-    if (!adm) {
-        adm = document.createElement("div");
+    let backdrop = document.getElementById("admin-modal-backdrop");
+    if (!backdrop) {
+        backdrop = document.createElement("div");
+        backdrop.id = "admin-modal-backdrop";
+        backdrop.className = "hidden";
+        backdrop.style.cssText = "position:fixed;inset:0;z-index:99990;background:rgba(3,7,18,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;";
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) {
+                backdrop.classList.add("hidden");
+            }
+        });
+
+        const adm = document.createElement("div");
         adm.id = "admin-modal";
-        adm.className = "profile-modal hidden";
-        adm.style.width = "330px";
-        adm.style.borderColor = "#ef4444";
-        const corner = document.querySelector(".corner-top-right");
-        if (corner) corner.appendChild(adm);
-        else document.body.appendChild(adm);
+        adm.style.cssText = "width:100%;max-width:440px;background:linear-gradient(180deg,#0f172a 0%,#090d16 100%);border:2px solid #ef4444;border-radius:18px;padding:22px;box-shadow:0 20px 55px rgba(239,68,68,0.35);color:#f8fafc;position:relative;";
+        backdrop.appendChild(adm);
+        document.body.appendChild(backdrop);
     }
-    return adm;
+    return document.getElementById("admin-modal");
 }
 
 function toggleAdminModal() {
@@ -218,9 +225,11 @@ function toggleAdminModal() {
     const prof = document.getElementById("profile-modal");
     if (prof) prof.classList.add("hidden");
 
-    const adm = ensureAdminModal();
-    adm.classList.toggle("hidden");
-    if (!adm.classList.contains("hidden")) {
+    ensureAdminModal();
+    const backdrop = document.getElementById("admin-modal-backdrop");
+    if (!backdrop) return;
+    backdrop.classList.toggle("hidden");
+    if (!backdrop.classList.contains("hidden")) {
         renderAdminModalContent();
     }
 }
@@ -232,43 +241,71 @@ function renderAdminModalContent() {
     const now = Date.now();
     const activeEntries = Object.entries(activeBansMap).filter(([_, b]) => b && (!b.until || b.until > now));
 
+    const nickOptionsHtml = cachedUsersList
+        .map(u => u.nickname)
+        .filter(Boolean)
+        .map(n => `<option value="${n.replace(/"/g, "&quot;")}">`)
+        .join("");
+
     const bansListHtml = activeEntries.length === 0
-        ? `<div style="color:#94a3b8;font-size:12px;text-align:center;padding:8px;">Активных банов нет</div>`
+        ? `<div style="color:#64748b;font-size:13px;text-align:center;padding:14px;background:rgba(15,23,42,0.5);border-radius:10px;border:1px dashed #334155;">Активных банов сейчас нет</div>`
         : activeEntries.map(([key, b]) => {
             const timeLeft = !b.until ? "Навсегда" : formatBanDuration(b.until - now);
             return `
-                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(127,29,29,0.28);border:1px solid rgba(248,113,113,0.3);border-radius:8px;padding:6px 8px;margin-bottom:5px;gap:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(127,29,29,0.25);border:1px solid rgba(248,113,113,0.35);border-radius:10px;padding:9px 12px;margin-bottom:8px;gap:10px;">
                     <div style="overflow:hidden;text-align:left;">
-                        <div style="font-size:12px;font-weight:800;color:#fca5a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⛔ ${b.nickname || key} (${timeLeft})</div>
-                        <div style="font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${b.reason || "Без причины"}</div>
+                        <div style="font-size:13px;font-weight:800;color:#fca5a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                            ⛔ ${b.nickname || key} <span style="color:#fde047;font-size:12px;">(${timeLeft})</span>
+                        </div>
+                        <div style="font-size:12px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
+                            Причина: ${b.reason || "Без причины"}
+                        </div>
+                        <div style="font-size:11px;color:#94a3b8;margin-top:2px;">
+                            Модератор: <span style="color:#38bdf8;font-weight:700;">${b.moderatorNick || "Администратор"}</span>
+                        </div>
                     </div>
-                    <button onclick="adminUnbanPlayer('${key}')" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;">Снять</button>
+                    <button onclick="adminUnbanPlayer('${key}')" style="background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;flex-shrink:0;">Снять</button>
                 </div>
             `;
         }).join("");
 
     adm.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid rgba(239,68,68,0.3);padding-bottom:8px;">
-            <span style="font-weight:900;color:#f87171;font-size:14px;">🛡️ АДМИН-ПАНЕЛЬ</span>
-            <span style="font-size:11px;color:#94a3b8;">DOTA CURSE</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid rgba(239,68,68,0.35);">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:20px;">🛡️</span>
+                <div>
+                    <div style="font-weight:900;color:#f87171;font-size:16px;">ПАНЕЛЬ МОДЕРАТОРА</div>
+                    <div style="font-size:11px;color:#94a3b8;">Вы в сети как: <b style="color:#38bdf8;">${getDisplayNick()}</b></div>
+                </div>
+            </div>
+            <button onclick="toggleAdminModal()" style="background:rgba(30,41,59,0.9);border:1px solid #475569;color:#cbd5e1;width:30px;height:30px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer;">✖</button>
         </div>
 
-        <div class="profile-nick-box" style="margin-top:0;">
-            <label class="profile-nick-label">Выдать бан по никнейму</label>
-            <input type="text" id="admin-ban-nick" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:6px;" maxlength="25" placeholder="Точный ник игрока...">
-            <select id="admin-ban-duration" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:6px;background:#0f172a;color:#fff;">
-                <option value="1">На 1 час</option>
-                <option value="24" selected>На 24 часа (1 день)</option>
-                <option value="168">На 7 дней (неделя)</option>
-                <option value="0">Навсегда (Пермач)</option>
+        <div style="background:rgba(15,23,42,0.75);border:1px solid #1e293b;border-radius:12px;padding:14px;margin-bottom:14px;">
+            <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Никнейм нарушителя</label>
+            <input type="text" id="admin-ban-nick" list="admin-users-datalist" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:9px 11px;font-size:13px;" maxlength="25" placeholder="Введи или выбери ник...">
+            <datalist id="admin-users-datalist">${nickOptionsHtml}</datalist>
+
+            <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Срок блокировки</label>
+            <select id="admin-ban-duration" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:9px 11px;font-size:13px;background:#090d16;color:#fff;">
+                <option value="1">⏳ На 1 час</option>
+                <option value="24" selected>⏳ На 24 часа (1 день)</option>
+                <option value="168">⏳ На 7 дней (неделя)</option>
+                <option value="0">💀 Навсегда (Пермач)</option>
             </select>
-            <input type="text" id="admin-ban-reason" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:8px;" maxlength="80" placeholder="Причина бана (напр. Абуз Match ID)...">
-            <button class="profile-nick-save" style="width:100%;background:linear-gradient(135deg,#dc2626,#991b1b);" onclick="adminBanPlayer()">🔨 ЗАБАНИТЬ ИГРОКА</button>
+
+            <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Причина бана</label>
+            <input type="text" id="admin-ban-reason" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:9px 11px;font-size:13px;" maxlength="90" placeholder="Например: Абуз Match ID...">
+
+            <button onclick="adminBanPlayer()" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;font-weight:900;font-size:13px;cursor:pointer;">🔨 ВЫДАТЬ БАН ИГРОКУ</button>
         </div>
 
-        <div style="margin-top:10px;text-align:left;">
-            <div style="font-size:11px;color:#94a3b8;font-weight:700;margin-bottom:6px;text-transform:uppercase;">Активные баны (${activeEntries.length}):</div>
-            <div style="max-height:150px;overflow-y:auto;">${bansListHtml}</div>
+        <div style="text-align:left;">
+            <div style="font-size:11px;color:#94a3b8;font-weight:800;margin-bottom:8px;text-transform:uppercase;display:flex;justify-content:space-between;">
+                <span>Активные баны</span>
+                <span style="color:#f87171;">${activeEntries.length} шт.</span>
+            </div>
+            <div style="max-height:175px;overflow-y:auto;">${bansListHtml}</div>
         </div>
     `;
 }
@@ -291,13 +328,15 @@ function adminBanPlayer() {
     const hours = parseInt(durSel ? durSel.value : "24", 10);
     const until = hours > 0 ? Date.now() + hours * 3600 * 1000 : 0;
     const reason = (reasonInp && reasonInp.value.trim()) ? reasonInp.value.trim() : "Нарушение правил DOTA CURSE";
+    const modNick = getDisplayNick();
 
     db.ref("bans/" + key).set({
         nickname: rawNick,
         reason: reason,
         until: until,
         bannedAt: Date.now(),
-        bannedBy: currentUser.email
+        bannedBy: currentUser.email,
+        moderatorNick: modNick
     }).then(() => {
         playSlotWin();
         nickInp.value = "";
@@ -313,7 +352,6 @@ function adminUnbanPlayer(key) {
         playTick();
     });
 }
-
 function formatBanDuration(ms) {
     if (ms <= 0) return "0 мин";
     const totalSec = Math.floor(ms / 1000);
@@ -363,7 +401,7 @@ function checkCurrentUserBan() {
     if (!overlay) {
         overlay = document.createElement("div");
         overlay.id = "ban-screen-overlay";
-        overlay.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(9,13,22,0.96);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;";
+        overlay.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(6,10,19,0.97);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;";
         document.body.appendChild(overlay);
     }
 
@@ -376,15 +414,23 @@ function checkCurrentUserBan() {
             return;
         }
         const timerText = !matchedBan.until ? "НАВСЕГДА (Перманентный бан)" : formatBanDuration(left);
+        const modName = matchedBan.moderatorNick || "Администратор";
+
         overlay.innerHTML = `
-            <div style="max-width:460px;width:100%;background:#111827;border:2px solid #ef4444;border-radius:18px;padding:28px;box-shadow:0 0 45px rgba(239,68,68,0.45);">
-                <div style="font-size:48px;margin-bottom:8px;">⛔</div>
-                <h2 style="color:#f87171;margin:0 0 8px 0;font-size:24px;font-weight:900;">ВЫ ЗАБАНЕНЫ</h2>
-                <div style="color:#94a3b8;font-size:13px;margin-bottom:16px;">Никнейм: <b style="color:#fff;">${matchedBan.nickname}</b></div>
-                <div style="background:rgba(127,29,29,0.3);border:1px solid rgba(248,113,113,0.4);border-radius:12px;padding:12px;margin-bottom:14px;">
+            <div style="max-width:460px;width:100%;background:linear-gradient(180deg,#111827 0%,#090d16 100%);border:2px solid #ef4444;border-radius:20px;padding:28px;box-shadow:0 0 55px rgba(239,68,68,0.45);">
+                <div style="font-size:52px;margin-bottom:8px;">⛔</div>
+                <h2 style="color:#f87171;margin:0 0 6px 0;font-size:25px;font-weight:900;letter-spacing:0.5px;">ВЫ ЗАБАНЕНЫ</h2>
+                <div style="color:#94a3b8;font-size:13px;margin-bottom:14px;">Аккаунт: <b style="color:#fff;">${matchedBan.nickname}</b></div>
+
+                <div style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px;color:#e0f2fe;">
+                    🛡️ Модератор: <b style="color:#38bdf8;">${modName}</b>
+                </div>
+
+                <div style="background:rgba(127,29,29,0.3);border:1px solid rgba(248,113,113,0.4);border-radius:12px;padding:12px;margin-bottom:12px;">
                     <div style="font-size:11px;color:#fca5a5;text-transform:uppercase;font-weight:800;margin-bottom:4px;">Причина блокировки:</div>
                     <div style="color:#fff;font-size:15px;font-weight:700;">${matchedBan.reason}</div>
                 </div>
+
                 <div style="background:rgba(15,23,42,0.85);border:1px solid #334155;border-radius:12px;padding:12px;">
                     <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:800;margin-bottom:4px;">До разбана осталось:</div>
                     <div style="color:#fde047;font-size:20px;font-weight:900;">⏳ ${timerText}</div>
@@ -406,8 +452,8 @@ function initBansListener() {
     db.ref("bans").on("value", snap => {
         activeBansMap = snap.val() || {};
         checkCurrentUserBan();
-        const adm = document.getElementById("admin-modal");
-        if (adm && !adm.classList.contains("hidden") && isUserAdmin()) {
+        const backdrop = document.getElementById("admin-modal-backdrop");
+        if (backdrop && !backdrop.classList.contains("hidden") && isUserAdmin()) {
             renderAdminModalContent();
         }
     });
@@ -512,10 +558,6 @@ window.addEventListener("click", (e) => {
         const modal = document.getElementById("profile-modal");
         if (modal && !modal.classList.contains("hidden")) {
             modal.classList.add("hidden");
-        }
-        const adm = document.getElementById("admin-modal");
-        if (adm && !adm.classList.contains("hidden")) {
-            adm.classList.add("hidden");
         }
     }
 });
