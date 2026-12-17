@@ -3,6 +3,7 @@ const ADMIN_EMAIL = "dimgon201116@gmail.com";
 let currentUser = null;
 let customNickname = localStorage.getItem("dotaCurseCustomNick") || "";
 let userSteamId = localStorage.getItem("dotaCurseSteamId") || "";
+let customAvatarUrl = localStorage.getItem("dotaCurseCustomAvatar") || "";
 let currentLeaderboardTab = "games";
 let activeBansMap = {};
 
@@ -20,6 +21,12 @@ function getDisplayNick() {
     return "Игрок";
 }
 
+function getDisplayAvatar() {
+    if (customAvatarUrl) return customAvatarUrl;
+    if (currentUser && currentUser.photoURL) return currentUser.photoURL;
+    return "https://placehold.co";
+}
+
 function getProfileDb() {
     if (window.firebaseDB) return window.firebaseDB;
     if (typeof firebase !== "undefined" && firebase.database) {
@@ -34,7 +41,7 @@ function renderAuthHeader() {
     if (!slot) return;
 
     if (currentUser) {
-        const avatar = currentUser.photoURL || "https://placehold.co";
+        const avatar = getDisplayAvatar();
         const nick = getDisplayNick();
         const adminBtnHtml = isUserAdmin()
             ? `<button class="user-chip-btn" style="border-color: #ef4444; background: rgba(239, 68, 68, 0.22); color: #fca5a5; padding: 6px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0;" onclick="toggleAdminModal()" title="Панель модератора">🛡️ Админ</button>`
@@ -43,7 +50,7 @@ function renderAuthHeader() {
         slot.innerHTML = `
             ${adminBtnHtml}
             <button class="user-chip-btn" style="padding: 5px 10px; font-size: 12px; max-width: 155px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;" onclick="toggleProfileModal()" title="Открыть профиль">
-                <img src="${avatar}" alt="Avatar" style="width: 22px; height: 22px;">
+                <img src="${avatar}" alt="Avatar" style="width: 22px; height: 22px; object-fit: cover;">
                 <span style="overflow: hidden; text-overflow: ellipsis;">${nick}</span>
             </button>
         `;
@@ -55,7 +62,6 @@ function renderAuthHeader() {
         `;
     }
 }
-
 
 function loginWithGoogle() {
     playTick();
@@ -79,14 +85,14 @@ function logoutGoogle() {
     }
     const modal = document.getElementById("profile-modal");
     if (modal) modal.classList.add("hidden");
-    const adm = document.getElementById("admin-modal");
-    if (adm) adm.classList.add("hidden");
+    const backdrop = document.getElementById("admin-modal-backdrop");
+    if (backdrop) backdrop.style.display = "none";
 }
 
 function toggleProfileModal() {
     playTick();
-    const adm = document.getElementById("admin-modal");
-    if (adm) adm.classList.add("hidden");
+    const backdrop = document.getElementById("admin-modal-backdrop");
+    if (backdrop) backdrop.style.display = "none";
 
     const modal = document.getElementById("profile-modal");
     if (!modal) return;
@@ -125,7 +131,6 @@ function saveProfileSettings() {
         setTimeout(() => { btn.innerText = "💾 Сохранить профиль"; }, 1800);
     }
 }
-
 function switchLeaderboardTab(tab) {
     playTick();
     currentLeaderboardTab = tab;
@@ -141,16 +146,22 @@ function renderProfileModalContent() {
     const modal = document.getElementById("profile-modal");
     if (!modal || !currentUser) return;
 
-    const avatar = currentUser.photoURL || "https://placehold.co";
+    const avatar = getDisplayAvatar();
     const nick = getDisplayNick();
 
     modal.innerHTML = `
-        <div class="profile-head">
-            <img src="${avatar}" alt="Avatar">
-            <div style="overflow: hidden;">
-                <div class="profile-name">${nick}</div>
-                <div class="profile-email">${currentUser.email || ""}</div>
+        <div class="profile-head" style="justify-content: space-between; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
+                <img id="profile-modal-avatar" src="${avatar}" alt="Avatar" style="object-fit: cover;">
+                <div style="overflow: hidden;">
+                    <div class="profile-name">${nick}</div>
+                    <div class="profile-email">${currentUser.email || ""}</div>
+                </div>
             </div>
+            <label style="background: rgba(56, 189, 248, 0.18); border: 1px solid #38bdf8; color: #7dd3fc; border-radius: 8px; padding: 6px 9px; font-size: 11px; font-weight: 800; cursor: pointer; flex-shrink: 0;" title="Загрузить свою аватарку">
+                🖼️ Фото
+                <input type="file" accept="image/*" style="display: none;" onchange="handleCustomAvatarUpload(event)">
+            </label>
         </div>
 
         <div id="profile-rank-banner" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);font-size:12px;color:#fde047;text-align:center;font-weight:700;">
@@ -197,7 +208,44 @@ function renderProfileModalContent() {
         });
     }
 }
-// === АДМИН-ПАНЕЛЬ И СИСТЕМА БАНОВ ПО НИКУ (V2.0) ===
+
+function handleCustomAvatarUpload(event) {
+    const file = event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+            const canvas = document.createElement("canvas");
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext("2d");
+
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) / 2;
+            const sy = (img.height - side) / 2;
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, 128, 128);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            customAvatarUrl = dataUrl;
+            localStorage.setItem("dotaCurseCustomAvatar", dataUrl);
+
+            const modalImg = document.getElementById("profile-modal-avatar");
+            if (modalImg) modalImg.src = dataUrl;
+            renderAuthHeader();
+
+            const db = getProfileDb();
+            if (currentUser && db) {
+                db.ref("users/" + currentUser.uid).update({ avatarData: dataUrl });
+            }
+            if (typeof playSlotWin === "function") playSlotWin();
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+// === АДМИН-ПАНЕЛЬ И СИСТЕМА БАНОВ ПО НИКУ ===
 function ensureAdminModal() {
     let backdrop = document.getElementById("admin-modal-backdrop");
     if (!backdrop) {
@@ -218,6 +266,7 @@ function ensureAdminModal() {
     }
     return document.getElementById("admin-modal");
 }
+
 function toggleAdminModal() {
     if (!isUserAdmin()) return;
     playTick();
@@ -286,7 +335,7 @@ function renderAdminModalContent() {
             <input type="text" id="admin-ban-nick" list="admin-users-datalist" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:9px 11px;font-size:13px;" maxlength="25" placeholder="Введи или выбери ник...">
             <datalist id="admin-users-datalist">${nickOptionsHtml}</datalist>
 
-                       <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Срок блокировки</label>
+            <label style="display:block;font-size:11px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Срок блокировки</label>
             <div style="display:flex;gap:8px;margin-bottom:10px;">
                 <input type="number" id="admin-ban-amount" class="profile-nick-input" style="width:95px;box-sizing:border-box;padding:9px 11px;font-size:13px;" min="1" max="9999" value="24" placeholder="Число">
                 <select id="admin-ban-unit" class="profile-nick-input" style="flex:1;box-sizing:border-box;padding:9px 11px;font-size:13px;background:#090d16;color:#fff;" onchange="document.getElementById('admin-ban-amount').disabled = (this.value === 'perm');">
@@ -303,7 +352,6 @@ function renderAdminModalContent() {
             <button onclick="adminBanPlayer()" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;font-weight:900;font-size:13px;cursor:pointer;">🔨 ВЫДАТЬ БАН ИГРОКУ</button>
         </div>
 
-
         <div style="text-align:left;">
             <div style="font-size:11px;color:#94a3b8;font-weight:800;margin-bottom:8px;text-transform:uppercase;display:flex;justify-content:space-between;">
                 <span>Активные баны</span>
@@ -313,7 +361,6 @@ function renderAdminModalContent() {
         </div>
     `;
 }
-
 function adminBanPlayer() {
     if (!isUserAdmin()) return;
     const nickInp = document.getElementById("admin-ban-nick");
@@ -356,7 +403,6 @@ function adminBanPlayer() {
     });
 }
 
-
 function adminUnbanPlayer(key) {
     if (!isUserAdmin()) return;
     const db = getProfileDb();
@@ -365,6 +411,7 @@ function adminUnbanPlayer(key) {
         playTick();
     });
 }
+
 function formatBanDuration(ms) {
     if (ms <= 0) return "0 мин";
     const totalSec = Math.floor(ms / 1000);
@@ -466,7 +513,7 @@ function initBansListener() {
         activeBansMap = snap.val() || {};
         checkCurrentUserBan();
         const backdrop = document.getElementById("admin-modal-backdrop");
-        if (backdrop && !backdrop.classList.contains("hidden") && isUserAdmin()) {
+        if (backdrop && backdrop.style.display === "flex" && isUserAdmin()) {
             renderAdminModalContent();
         }
     });
@@ -476,6 +523,7 @@ function renderLeaderboardFromCache() {
     if (!listEl) return;
 
     const medals = ["🥇", "🥈", "🥉", "4.", "5."];
+    const fallbackAvatar = "https://placehold.co";
 
     if (currentLeaderboardTab === "mmr") {
         const rankedUsers = cachedUsersList.filter(u => u.isCalibrated && (u.mmr || 0) > 0);
@@ -489,10 +537,15 @@ function renderLeaderboardFromCache() {
 
         listEl.innerHTML = top5.map((u, idx) => {
             const rank = typeof getRankByMMR === "function" ? getRankByMMR(u.mmr || 0) : { icon: "🏆", name: "" };
+            const ava = u.avatarData || u.photoURL || fallbackAvatar;
             return `
-                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.18);">
-                    <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;">${medals[idx]} ${u.nickname || "Игрок"}</span>
-                    <span style="color:#fde047;font-weight:800;font-size:12px;">${rank.icon} ${u.mmr} MMR</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.18);gap:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+                        <span style="font-weight:800;color:#fde047;flex-shrink:0;">${medals[idx]}</span>
+                        <img src="${ava}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;">
+                        <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:115px;">${u.nickname || "Игрок"}</span>
+                    </div>
+                    <span style="color:#fde047;font-weight:800;font-size:12px;flex-shrink:0;">${rank.icon} ${u.mmr}</span>
                 </div>
             `;
         }).join("");
@@ -506,12 +559,19 @@ function renderLeaderboardFromCache() {
             return;
         }
 
-        listEl.innerHTML = top5.map((u, idx) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
-                <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;">${medals[idx]} ${u.nickname || "Игрок"}</span>
-                <span style="color:#38bdf8;font-weight:800;font-size:12px;">⚔️ ${u.games} игр</span>
-            </div>
-        `).join("");
+        listEl.innerHTML = top5.map((u, idx) => {
+            const ava = u.avatarData || u.photoURL || fallbackAvatar;
+            return `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);gap:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+                        <span style="font-weight:800;color:#94a3b8;flex-shrink:0;">${medals[idx]}</span>
+                        <img src="${ava}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;flex-shrink:0;">
+                        <span style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;">${u.nickname || "Игрок"}</span>
+                    </div>
+                    <span style="color:#38bdf8;font-weight:800;font-size:12px;flex-shrink:0;">⚔️ ${u.games}</span>
+                </div>
+            `;
+        }).join("");
     }
 }
 
@@ -551,6 +611,13 @@ function initAuthListener() {
                     if (d.steamId) {
                         userSteamId = d.steamId;
                         localStorage.setItem("dotaCurseSteamId", userSteamId);
+                    }
+                    if (d.avatarData) {
+                        customAvatarUrl = d.avatarData;
+                        localStorage.setItem("dotaCurseCustomAvatar", customAvatarUrl);
+                    }
+                    if (user.photoURL && !d.photoURL) {
+                        db.ref("users/" + user.uid).update({ photoURL: user.photoURL });
                     }
                     renderAuthHeader();
                     checkCurrentUserBan();
