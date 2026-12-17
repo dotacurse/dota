@@ -342,28 +342,90 @@ function downloadCurseCard() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 }
-// === ПЕРЕКЛЮЧЕНИЕ ТЕМ ОФОРМЛЕНИЯ ===
+// === ПЕРЕКЛЮЧЕНИЕ ТЕМ ОФОРМЛЕНИЯ (ПОЛНАЯ ПЕРЕКРАСКА ИНТЕРФЕЙСА) ===
 const SITE_THEMES = [
-    { id: "cyberpunk", name: "Киберпанк", bodyClass: "", glow1: "rgba(236, 72, 153, 0.18)", glow2: "rgba(56, 189, 248, 0.16)", bg: "#090d16" },
-    { id: "crimson",   name: "Кровавая Луна", bodyClass: "theme-crimson", glow1: "rgba(220, 38, 38, 0.24)", glow2: "rgba(245, 158, 11, 0.14)", bg: "#12070a" },
-    { id: "dire",      name: "Тьма (Dire)", bodyClass: "theme-dire", glow1: "rgba(16, 185, 129, 0.18)", glow2: "rgba(239, 68, 68, 0.15)", bg: "#06110d" },
-    { id: "radiant",   name: "Свет (Radiant)", bodyClass: "theme-radiant", glow1: "rgba(250, 204, 21, 0.20)", glow2: "rgba(56, 189, 248, 0.18)", bg: "#0c1322" }
+    {
+        id: "cyberpunk",
+        name: "Киберпанк",
+        bg: "#090d16",
+        cardBg: "rgba(15, 23, 42, 0.85)",
+        accent: "#ec4899",
+        accent2: "#38bdf8",
+        btnGrad: "linear-gradient(135deg, #ec4899, #8b5cf6)",
+        glow: "rgba(236, 72, 153, 0.35)"
+    },
+    {
+        id: "crimson",
+        name: "Кровавая Луна",
+        bg: "#120608",
+        cardBg: "rgba(28, 10, 14, 0.88)",
+        accent: "#ef4444",
+        accent2: "#f59e0b",
+        btnGrad: "linear-gradient(135deg, #ef4444, #991b1b)",
+        glow: "rgba(239, 68, 68, 0.4)"
+    },
+    {
+        id: "dire",
+        name: "Тьма (Dire)",
+        bg: "#05110c",
+        cardBg: "rgba(9, 26, 19, 0.88)",
+        accent: "#10b981",
+        accent2: "#34d399",
+        btnGrad: "linear-gradient(135deg, #10b981, #047857)",
+        glow: "rgba(16, 185, 129, 0.38)"
+    },
+    {
+        id: "radiant",
+        name: "Свет (Radiant)",
+        bg: "#0b1426",
+        cardBg: "rgba(15, 28, 52, 0.88)",
+        accent: "#eab308",
+        accent2: "#38bdf8",
+        btnGrad: "linear-gradient(135deg, #eab308, #d97706)",
+        glow: "rgba(234, 179, 8, 0.38)"
+    }
 ];
 
 function applySiteTheme(themeId) {
-    const theme = SITE_THEMES.find(t => t.id === themeId) || SITE_THEMES[0];
-    document.body.classList.remove("theme-crimson", "theme-dire", "theme-radiant");
-    if (theme.bodyClass) document.body.classList.add(theme.bodyClass);
+    const t = SITE_THEMES.find(item => item.id === themeId) || SITE_THEMES[0];
 
-    document.body.style.backgroundColor = theme.bg;
-    const g1 = document.querySelector(".bg-glow-1");
-    const g2 = document.querySelector(".bg-glow-2");
-    if (g1) g1.style.background = `radial-gradient(circle, ${theme.glow1} 0%, transparent 70%)`;
-    if (g2) g2.style.background = `radial-gradient(circle, ${theme.glow2} 0%, transparent 70%)`;
+    let styleTag = document.getElementById("dynamic-theme-overrides");
+    if (!styleTag) {
+        styleTag = document.createElement("style");
+        styleTag.id = "dynamic-theme-overrides";
+        document.head.appendChild(styleTag);
+    }
+
+    styleTag.innerHTML = `
+        body { background-color: ${t.bg} !important; }
+        .bg-glow-1 { background: radial-gradient(circle, ${t.glow} 0%, transparent 70%) !important; }
+        .bg-glow-2 { background: radial-gradient(circle, ${t.accent2}33 0%, transparent 70%) !important; }
+        .hub-card, .slot-card, .leaderboard-box, .settings-panel, .mode-btn {
+            background: ${t.cardBg} !important;
+            border-color: ${t.accent}55 !important;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), inset 0 0 15px ${t.accent}15 !important;
+        }
+        .mode-btn:hover {
+            border-color: ${t.accent} !important;
+            box-shadow: 0 0 22px ${t.glow} !important;
+        }
+        .btn, .start-fancy-btn {
+            background: ${t.btnGrad} !important;
+            box-shadow: 0 0 22px ${t.glow} !important;
+        }
+        .mode-badge, .start-tag, .role-pill.active {
+            border-color: ${t.accent} !important;
+            color: ${t.accent2} !important;
+        }
+        .role-pill.active {
+            background: ${t.accent}33 !important;
+            color: #ffffff !important;
+        }
+    `;
 
     const btn = document.getElementById("theme-toggle");
-    if (btn) btn.innerText = `🎨 Тема: ${theme.name}`;
-    localStorage.setItem("dotaCurseTheme", theme.id);
+    if (btn) btn.innerText = `🎨 Тема: ${t.name}`;
+    localStorage.setItem("dotaCurseTheme", t.id);
 }
 
 window.cycleTheme = function () {
