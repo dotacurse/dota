@@ -342,3 +342,36 @@ function downloadCurseCard() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 }
+// === ПЕРЕКЛЮЧЕНИЕ ТЕМ ОФОРМЛЕНИЯ ===
+const SITE_THEMES = [
+    { id: "cyberpunk", name: "Киберпанк", bodyClass: "", glow1: "rgba(236, 72, 153, 0.18)", glow2: "rgba(56, 189, 248, 0.16)", bg: "#090d16" },
+    { id: "crimson",   name: "Кровавая Луна", bodyClass: "theme-crimson", glow1: "rgba(220, 38, 38, 0.24)", glow2: "rgba(245, 158, 11, 0.14)", bg: "#12070a" },
+    { id: "dire",      name: "Тьма (Dire)", bodyClass: "theme-dire", glow1: "rgba(16, 185, 129, 0.18)", glow2: "rgba(239, 68, 68, 0.15)", bg: "#06110d" },
+    { id: "radiant",   name: "Свет (Radiant)", bodyClass: "theme-radiant", glow1: "rgba(250, 204, 21, 0.20)", glow2: "rgba(56, 189, 248, 0.18)", bg: "#0c1322" }
+];
+
+function applySiteTheme(themeId) {
+    const theme = SITE_THEMES.find(t => t.id === themeId) || SITE_THEMES[0];
+    document.body.classList.remove("theme-crimson", "theme-dire", "theme-radiant");
+    if (theme.bodyClass) document.body.classList.add(theme.bodyClass);
+
+    document.body.style.backgroundColor = theme.bg;
+    const g1 = document.querySelector(".bg-glow-1");
+    const g2 = document.querySelector(".bg-glow-2");
+    if (g1) g1.style.background = `radial-gradient(circle, ${theme.glow1} 0%, transparent 70%)`;
+    if (g2) g2.style.background = `radial-gradient(circle, ${theme.glow2} 0%, transparent 70%)`;
+
+    const btn = document.getElementById("theme-toggle");
+    if (btn) btn.innerText = `🎨 Тема: ${theme.name}`;
+    localStorage.setItem("dotaCurseTheme", theme.id);
+}
+
+window.cycleTheme = function () {
+    if (typeof playTick === "function") playTick();
+    const currentId = localStorage.getItem("dotaCurseTheme") || "cyberpunk";
+    const idx = SITE_THEMES.findIndex(t => t.id === currentId);
+    const next = SITE_THEMES[(idx + 1) % SITE_THEMES.length];
+    applySiteTheme(next.id);
+};
+
+applySiteTheme(localStorage.getItem("dotaCurseTheme") || "cyberpunk");
