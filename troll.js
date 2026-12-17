@@ -1,16 +1,18 @@
-// === ПАНЕЛЬ МОДЕРАТОРА: БАНЫ + ТРОЛЛИНГ (ВКЛАДКИ И АНИМАЦИИ) ===
+// === ПАНЕЛЬ МОДЕРАТОРА: БАНЫ + ТРОЛЛИНГ + ОНЛАЙН ===
 (function initAdvancedTrollSystem() {
-    let activeMainTab = "bans"; // "bans" или "troll"
-    let activeTrollSubTab = "msg"; // "msg", "swap", "curse"
+    let activeMainTab = "bans";
+    let activeTrollSubTab = "msg";
     let customTrollAvatar = "";
     let lastHandledMsgId = 0;
     let lastHandledExtraCurseId = 0;
+    let onlineUsersMap = {};
+    const mySessionId = "s_" + Date.now() + "_" + Math.floor(Math.random() * 9999);
 
     function getDb() {
         return typeof getProfileDb === "function" ? getProfileDb() : (window.firebaseDB || null);
     }
 
-        function showBottomRightAdminToast({ from, avatar, text }) {
+    function showBottomRightAdminToast({ from, avatar, text }) {
         let box = document.getElementById("admin-toast-container");
         if (!box) {
             box = document.createElement("div");
@@ -43,7 +45,6 @@
             setTimeout(() => card.remove(), 500);
         }, 8000);
     }
-
 
     window.showBottomRightAdminToast = showBottomRightAdminToast;
 
@@ -86,7 +87,7 @@
         const db = getDb();
         if (!db) return;
 
-        const targetMode = document.getElementById("troll-msg-target-type").value; // "single" или "all"
+        const targetMode = document.getElementById("troll-msg-target-type").value;
         const targetNick = document.getElementById("troll-msg-nick").value.trim();
         const senderNick = document.getElementById("troll-msg-sender").value.trim() || "Модератор";
         const text = document.getElementById("troll-msg-text").value.trim();
@@ -169,12 +170,11 @@
         });
     };
 
-        function applyExtraCurseEffect(data) {
+    function applyExtraCurseEffect(data) {
         if (!data || !data.id || data.id <= lastHandledExtraCurseId) return;
         if (Date.now() - data.at > 45000) return;
         lastHandledExtraCurseId = data.id;
 
-        // 1. Добавляем в Соло-рулетку (если она открыта и прокручена)
         const debuffEl = document.getElementById("debuff");
         const cardEl = document.getElementById("card-debuff");
         if (debuffEl && debuffEl.innerText.trim() !== "???") {
@@ -190,7 +190,6 @@
             setTimeout(() => { cardEl.style.transform = "scale(1)"; }, 350);
         }
 
-        // 2. Добавляем в Онлайн-лобби в карточку текущего игрока "(Ты)"
         document.querySelectorAll("#online-results .party-card").forEach(pCard => {
             if (pCard.innerText.includes("(Ты)")) {
                 const dBox = pCard.querySelector(".party-card-debuff");
@@ -202,7 +201,6 @@
             }
         });
 
-        // 3. Добавляем в текущий непринятый онлайн-контракт или уже принятый контракт
         if (typeof myOnlineRollData !== "undefined" && myOnlineRollData) {
             myOnlineRollData.debuffs = [...(myOnlineRollData.debuffs || []), data.curse];
         }
@@ -218,12 +216,73 @@
 
         showBottomRightAdminToast({
             from: data.from,
-            avatar: "https://placehold.co💀",
+            avatar: "https://placehold.co",
             text: `💀 Тебе добавлено проклятие: ${data.curse}`
         });
     }
 
+    function detectCurrentUserPageLabel() {
+        const isHidden = (id) => {
+            const el = document.getElementById(id);
+            return !el || el.classList.contains("hidden");
+        };
+        if (!isHidden("online-screen")) {
+            const code = typeof currentRoomCode !== "undefined" && currentRoomCode ? ` (${currentRoomCode})` : "";
+            return "Онлайн-лобби" + code;
+        }
+        if (!isHidden("game-screen")) return "Соло-рулетка";
+        if (!isHidden("party-screen")) return "Офлайн-пати";
+        if (!isHidden("category-screen") || !isHidden("mode-screen") || !isHidden("type-screen")) return "Выбор режима";
+        return "На главной";
+    }
 
+    function initOnlinePresenceTracker() {
+        const db = getDb();
+        if (!db) return setTimeout(initOnlinePresenceTracker, 1000);
+
+        const presenceRef = db.ref("onlineUsers/" + mySessionId);
+        const connectedRef = db.ref(".info/connected");
+
+        connectedRef.on("value", snap => {
+            if (snap.val() === true) {
+                presenceRef.onDisconnect().remove();
+                presenceRef.set({
+                    nickname: typeof getDisplayNick === "function" ? getDisplayNick() : "Гость",
+                    avatar: typeof getDisplayAvatar === "function" ? getDisplayAvatar() : "",
+                    page: detectCurrentUserPageLabel(),
+                    joinedAt: Date.now()
+                });
+            }
+        });
+
+        setInterval(() => {
+            presenceRef.update({
+                nickname: typeof getDisplayNick === "function" ? getDisplayNick() : "Гость",
+                avatar: typeof getDisplayAvatar === "function" ? getDisplayAvatar() : "",
+                page: detectCurrentUserPageLabel(),
+                lastPing: Date.now()
+            }).catch(() => {});
+        }, 5000);
+
+        db.ref("onlineUsers").on("value", snap => {
+            onlineUsersMap = snap.val() || {};
+            const backdrop = document.getElementById("admin-modal-backdrop");
+            if (backdrop && backdrop.style.display === "flex" && activeMainTab === "online") {
+                if (typeof renderAdminModalContent === "function") renderAdminModalContent();
+            }
+        });
+    }
+
+    window.quickActionFromOnline = function (nick, targetTab) {
+        activeMainTab = targetTab;
+        if (typeof renderAdminModalContent === "function") renderAdminModalContent();
+        setTimeout(() => {
+            const inp = targetTab === "bans"
+                ? document.getElementById("admin-ban-nick")
+                : (document.getElementById("troll-msg-nick") || document.getElementById("troll-curse-nick"));
+            if (inp) inp.value = nick;
+        }, 30);
+    };
     function startTrollListeners() {
         const db = getDb();
         if (!db) return setTimeout(startTrollListeners, 1000);
@@ -255,6 +314,7 @@
             });
         }, 2500);
     }
+
     const origRenderAdmin = window.renderAdminModalContent;
     if (typeof origRenderAdmin === "function") {
         window.renderAdminModalContent = function () {
@@ -267,10 +327,12 @@
                 .map(u => u.nickname).filter(Boolean)
                 .map(n => `<option value="${n.replace(/"/g, "&quot;")}">`).join("");
 
+            const onlineList = Object.values(onlineUsersMap);
             const tabsHeader = `
-                <div style="display:flex;gap:8px;margin-bottom:14px;">
-                    <button onclick="switchAdminMainTab('bans')" style="flex:1;padding:8px;border-radius:10px;border:1px solid ${activeMainTab === 'bans' ? '#ef4444' : '#334155'};background:${activeMainTab === 'bans' ? 'rgba(239,68,68,0.25)' : 'rgba(15,23,42,0.8)'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🔨 Баны</button>
-                    <button onclick="switchAdminMainTab('troll')" style="flex:1;padding:8px;border-radius:10px;border:1px solid ${activeMainTab === 'troll' ? '#a855f7' : '#334155'};background:${activeMainTab === 'troll' ? 'rgba(168,85,247,0.25)' : 'rgba(15,23,42,0.8)'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🎭 Троллинг</button>
+                <div style="display:flex;gap:6px;margin-bottom:14px;">
+                    <button onclick="switchAdminMainTab('bans')" style="flex:1;padding:8px 4px;border-radius:10px;border:1px solid ${activeMainTab === 'bans' ? '#ef4444' : '#334155'};background:${activeMainTab === 'bans' ? 'rgba(239,68,68,0.25)' : 'rgba(15,23,42,0.8)'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🔨 Баны</button>
+                    <button onclick="switchAdminMainTab('troll')" style="flex:1;padding:8px 4px;border-radius:10px;border:1px solid ${activeMainTab === 'troll' ? '#a855f7' : '#334155'};background:${activeMainTab === 'troll' ? 'rgba(168,85,247,0.25)' : 'rgba(15,23,42,0.8)'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🎭 Троллинг</button>
+                    <button onclick="switchAdminMainTab('online')" style="flex:1;padding:8px 4px;border-radius:10px;border:1px solid ${activeMainTab === 'online' ? '#22c55e' : '#334155'};background:${activeMainTab === 'online' ? 'rgba(34,197,94,0.25)' : 'rgba(15,23,42,0.8)'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🟢 Онлайн (${onlineList.length})</button>
                 </div>
             `;
 
@@ -279,6 +341,39 @@
                 return;
             }
 
+            if (activeMainTab === "online") {
+                const fallbackAva = "https://placehold.co";
+                const rowsHtml = onlineList.length === 0
+                    ? `<div style="color:#94a3b8;text-align:center;padding:16px;font-size:13px;">Сейчас никого нет в сети</div>`
+                    : onlineList.map(u => {
+                        const safeNick = (u.nickname || "Гость").replace(/'/g, "\\'");
+                        return `
+                            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.85);border:1px solid rgba(34,197,94,0.3);border-radius:10px;padding:8px 10px;margin-bottom:7px;gap:8px;">
+                                <div style="display:flex;align-items:center;gap:8px;overflow:hidden;text-align:left;">
+                                    <img src="${u.avatar || fallbackAva}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid #22c55e;flex-shrink:0;">
+                                    <div style="overflow:hidden;">
+                                        <div style="font-size:13px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🟢 ${u.nickname || "Гость"}</div>
+                                        <div style="font-size:11px;color:#38bdf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${u.page || "На сайте"}</div>
+                                    </div>
+                                </div>
+                                <div style="display:flex;gap:4px;flex-shrink:0;">
+                                    <button onclick="quickActionFromOnline('${safeNick}', 'troll')" style="background:#7c3aed;color:#fff;border:none;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:800;cursor:pointer;" title="Троллить">🎭</button>
+                                    <button onclick="quickActionFromOnline('${safeNick}', 'bans')" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:800;cursor:pointer;" title="Забанить">🔨</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join("");
+
+                adm.innerHTML = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(34,197,94,0.35);">
+                        <span style="font-weight:900;color:#4ade80;font-size:15px;">🟢 ИГРОКИ В ОНЛАЙНЕ (${onlineList.length})</span>
+                        <button onclick="toggleAdminModal()" style="background:rgba(30,41,59,0.9);border:1px solid #475569;color:#cbd5e1;width:28px;height:28px;border-radius:8px;font-weight:800;cursor:pointer;">✖</button>
+                    </div>
+                    ${tabsHeader}
+                    <div style="max-height:260px;overflow-y:auto;padding-right:2px;">${rowsHtml}</div>
+                `;
+                return;
+            }
             const subTabs = `
                 <div style="display:flex;gap:6px;margin-bottom:12px;">
                     <button onclick="switchTrollSubTab('msg')" style="flex:1;padding:6px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'msg' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'msg' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:11px;font-weight:800;cursor:pointer;">💬 Сообщение</button>
@@ -343,5 +438,6 @@
         };
     }
 
+    initOnlinePresenceTracker();
     startTrollListeners();
 })();
