@@ -197,7 +197,15 @@ function joinOnlineRoom() {
 }
 
 function enterRoomUI(code, password) {
-    playSlotWin();
+    playSlotWin();    
+        sessionStorage.setItem("dotaCurseActiveRoom", JSON.stringify({
+        code: code,
+        playerId: currentPlayerId,
+        isHost: isRoomHost,
+        mode: selectedMode,
+        category: typeof selectedCategory !== "undefined" ? selectedCategory : "normal"
+    }));
+
     const isRanked = (typeof selectedCategory !== "undefined" && selectedCategory === "ranked");
     const prefix = isRanked ? "🏆 Рейтинг • " : "";
     document.getElementById("lobby-setup-view").classList.add("hidden");
@@ -428,7 +436,9 @@ function leaveLobby() {
     if (roomRef && currentPlayerId) {
         roomRef.child("players/" + currentPlayerId).remove();
         roomRef.off();
-    }
+    }    
+    sessionStorage.removeItem("dotaCurseActiveRoom");
+
     currentRoomCode = null;
     backToPartyMode();
 }
@@ -500,3 +510,44 @@ function renderSwappedOnlineCards(results, mode, teamRule, category) {
     });
     lastLobbyResultText = lines.join("\n");
 }
+    window.addEventListener("DOMContentLoaded", () => {
+    const saved = sessionStorage.getItem("dotaCurseActiveRoom");
+    if (!saved) return;
+    try {
+        const s = JSON.parse(saved);
+        if (!s || !s.code || !s.playerId) return;
+        const tryReconnect = () => {
+            const db = getLobbyDb();
+            if (!db) return setTimeout(tryReconnect, 300);
+            db.ref("rooms/" + s.code).once("value").then(snap => {
+                if (!snap.exists()) {
+                    sessionStorage.removeItem("dotaCurseActiveRoom");
+                    return;
+                }
+                const data = snap.val();
+                currentRoomCode = s.code;
+                currentPlayerId = s.playerId;
+                isRoomHost = !!s.isHost;
+                selectedMode = data.mode || s.mode || "All Pick";
+                if (typeof selectedCategory !== "undefined") selectedCategory = data.category || s.category || "normal";
+                roomRef = db.ref("rooms/" + s.code);
+
+                const nick = getLobbyPlayerName();
+                roomRef.child("players/" + currentPlayerId).set({
+                    name: nick,
+                    isHost: isRoomHost,
+                    joinedAt: Date.now()
+                }).then(() => {
+                    roomRef.child("players/" + currentPlayerId).onDisconnect().remove();
+                    if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
+                    if (typeof showScreen === "function") showScreen("online-screen");
+                    enterRoomUI(s.code, data.password || "");
+                    if (Array.isArray(data.results) && data.results.length > 0) {
+                        renderSwappedOnlineCards(data.results, data.mode, data.teamRule, data.category || "normal");
+                    }
+                });
+            });
+        };
+        setTimeout(tryReconnect, 500);
+    } catch (e) {}
+});

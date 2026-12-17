@@ -10,7 +10,7 @@
         return typeof getProfileDb === "function" ? getProfileDb() : (window.firebaseDB || null);
     }
 
-    function showBottomRightAdminToast({ from, avatar, text }) {
+        function showBottomRightAdminToast({ from, avatar, text }) {
         let box = document.getElementById("admin-toast-container");
         if (!box) {
             box = document.createElement("div");
@@ -21,7 +21,7 @@
 
         const card = document.createElement("div");
         const avaSrc = avatar || "https://placehold.co";
-        card.style.cssText = "background:linear-gradient(135deg,#0f172a 0%,#1e1b4b 100%);border:2px solid #38bdf8;border-radius:14px;padding:12px 14px;box-shadow:0 12px 35px rgba(56,189,248,0.4);color:#fff;display:flex;align-items:center;gap:12px;transform:translateX(120%);opacity:0;transition:transform 0.45s cubic-bezier(0.16,1,0.3,1),opacity 0.4s ease;pointer-events:auto;";
+        card.style.cssText = "background:linear-gradient(135deg,#0f172a 0%,#1e1b4b 100%);border:2px solid #38bdf8;border-radius:14px;padding:12px 14px;box-shadow:0 12px 35px rgba(56,189,248,0.4);color:#fff;display:flex;align-items:center;gap:12px;transform:translateY(55px);opacity:0;transition:transform 0.55s cubic-bezier(0.16,1,0.3,1),opacity 0.5s ease;pointer-events:auto;";
         card.innerHTML = `
             <img src="${avaSrc}" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid #38bdf8;flex-shrink:0;">
             <div style="overflow:hidden;text-align:left;">
@@ -32,17 +32,18 @@
         box.appendChild(card);
         if (typeof playSlotWin === "function") playSlotWin();
 
-        requestAnimationFrame(() => {
-            card.style.transform = "translateX(0)";
+        setTimeout(() => {
+            card.style.transform = "translateY(0)";
             card.style.opacity = "1";
-        });
+        }, 30);
 
         setTimeout(() => {
-            card.style.transform = "translateX(120%)";
+            card.style.transform = "translateY(35px)";
             card.style.opacity = "0";
-            setTimeout(() => card.remove(), 450);
+            setTimeout(() => card.remove(), 500);
         }, 8000);
     }
+
 
     window.showBottomRightAdminToast = showBottomRightAdminToast;
 
@@ -168,23 +169,43 @@
         });
     };
 
-    function applyExtraCurseEffect(data) {
+        function applyExtraCurseEffect(data) {
         if (!data || !data.id || data.id <= lastHandledExtraCurseId) return;
-        if (Date.now() - data.at > 30000) return;
+        if (Date.now() - data.at > 45000) return;
         lastHandledExtraCurseId = data.id;
 
+        // 1. Добавляем в Соло-рулетку (если она открыта и прокручена)
         const debuffEl = document.getElementById("debuff");
         const cardEl = document.getElementById("card-debuff");
         if (debuffEl && debuffEl.innerText.trim() !== "???") {
-            debuffEl.innerHTML += `<br><span style="color:#f43f5e;font-size:14px;">💀 + ОТ МОДЕРАТОРА (${data.from}): ${data.curse}</span>`;
+            debuffEl.innerHTML += `<br><span style="color:#f43f5e;font-size:14px;font-weight:900;">💀 + ОТ МОДЕРАТОРА (${data.from}): ${data.curse}</span>`;
+            if (typeof lastResultText === "string" && lastResultText) {
+                lastResultText += ` + [ДОП. ПРОКЛЯТИЕ: ${data.curse}]`;
+            }
         }
         if (cardEl) {
             cardEl.classList.add("cursed-x2");
-            cardEl.style.transition = "transform 0.15s ease";
+            cardEl.style.transition = "transform 0.2s ease";
             cardEl.style.transform = "scale(1.06)";
             setTimeout(() => { cardEl.style.transform = "scale(1)"; }, 350);
         }
 
+        // 2. Добавляем в Онлайн-лобби в карточку текущего игрока "(Ты)"
+        document.querySelectorAll("#online-results .party-card").forEach(pCard => {
+            if (pCard.innerText.includes("(Ты)")) {
+                const dBox = pCard.querySelector(".party-card-debuff");
+                if (dBox) {
+                    dBox.innerHTML += `<br><span style="color:#f43f5e;font-size:13px;font-weight:900;">💀 + ОТ МОДЕРАТОРА (${data.from}): ${data.curse}</span>`;
+                }
+                pCard.style.borderColor = "#ef4444";
+                pCard.style.boxShadow = "0 0 25px rgba(239, 68, 68, 0.65)";
+            }
+        });
+
+        // 3. Добавляем в текущий непринятый онлайн-контракт или уже принятый контракт
+        if (typeof myOnlineRollData !== "undefined" && myOnlineRollData) {
+            myOnlineRollData.debuffs = [...(myOnlineRollData.debuffs || []), data.curse];
+        }
         const savedContract = localStorage.getItem("dotaCurseActiveContract");
         if (savedContract) {
             try {
@@ -198,9 +219,10 @@
         showBottomRightAdminToast({
             from: data.from,
             avatar: "https://placehold.co💀",
-            text: `💀 Тебе подкинули доп. проклятие: ${data.curse}`
+            text: `💀 Тебе добавлено проклятие: ${data.curse}`
         });
     }
+
 
     function startTrollListeners() {
         const db = getDb();
