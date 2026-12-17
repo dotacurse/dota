@@ -305,7 +305,8 @@ async function submitContractMatch() {
             throw new Error("Свежая игра после принятия контракта пока не появилась в истории Dota 2 (подожди 1–2 минуты после конца катки).");
         }
 
-        const matchId = String(freshMatch.match_id);
+        const matchId = `${freshMatch.match_id}_${currentUser.uid}`;
+
         const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
         if (usedSnap.exists()) throw new Error("Последний матч уже был засчитан ранее!");
 
