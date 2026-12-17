@@ -4,6 +4,7 @@ let isRoomHost = false;
 let roomRef = null;
 let lastLobbyResultText = "";
 let lastHandledSpinId = 0;
+let lastHandledLobbyTrollId = 0;
 let myOnlineRollData = null;
 
 function getLobbyDb() {
@@ -227,6 +228,12 @@ function enterRoomUI(code, password) {
             lastHandledSpinId = data.spinId;
             runSyncedOnlineRoulette(data.results, data.teamRule, data.mode, data.category || "normal", !!data.isDouble);
         }
+
+        if (data.trollSwap && data.trollSwap.id && data.trollSwap.id !== lastHandledLobbyTrollId) {
+            lastHandledLobbyTrollId = data.trollSwap.id;
+            renderSwappedOnlineCards(data.results, data.mode, data.teamRule, data.category || "normal");
+            triggerLobbySwapAnimation(data.trollSwap.idx1, data.trollSwap.idx2, data.trollSwap.by);
+        }
     });
 }
 
@@ -370,7 +377,6 @@ function runSyncedOnlineRoulette(results, teamRule, mode, category, isDouble) {
         }, duration + 60);
     });
 }
-
 function acceptOnlineContract() {
     if (!myOnlineRollData) return;
     playSlotWin();
@@ -425,4 +431,72 @@ function leaveLobby() {
     }
     currentRoomCode = null;
     backToPartyMode();
+}
+
+function triggerLobbySwapAnimation(idx1, idx2, modNick) {
+    const cards = document.querySelectorAll("#online-results .party-card");
+    [idx1, idx2].forEach(idx => {
+        const c = cards[idx];
+        if (!c) return;
+        c.style.transition = "transform 0.65s ease, box-shadow 0.65s ease, border-color 0.65s ease";
+        c.style.transform = "rotateY(360deg) scale(1.04)";
+        c.style.borderColor = "#38bdf8";
+        c.style.boxShadow = "0 0 28px rgba(56, 189, 248, 0.75)";
+        setTimeout(() => {
+            c.style.transform = "rotateY(0deg) scale(1)";
+        }, 700);
+    });
+    if (typeof playFinalFanfare === "function") playFinalFanfare();
+    if (typeof showBottomRightAdminToast === "function") {
+        showBottomRightAdminToast({
+            from: modNick || "Модератор",
+            avatar: "",
+            text: "🔄 Модератор поменял ваши роллы местами!"
+        });
+    }
+}
+
+function renderSwappedOnlineCards(results, mode, teamRule, category) {
+    const resultsBox = document.getElementById("online-results");
+    if (!resultsBox || !Array.isArray(results)) return;
+    const withHero = (mode === "All Pick" || mode === "Turbo");
+    const lines = [`☠️ DOTA CURSE ОНЛАЙН (${category === "ranked" ? "🏆 Рейтинг • " : ""}${mode}):`];
+    if (teamRule) lines.push(`👑 ЗАКОН ТИМЫ: ${teamRule}`);
+
+    resultsBox.innerHTML = "";
+    results.forEach((res, i) => {
+        const isMe = (res.playerId === currentPlayerId);
+        if (isMe) {
+            myOnlineRollData = {
+                category: category || "normal",
+                mode: mode,
+                hero: withHero && res.hero ? res.hero.name : null,
+                heroSlug: withHero && res.hero && typeof extractHeroSlug === "function" ? extractHeroSlug(res.hero) : null,
+                lane: res.role.name,
+                laneType: res.role.type || "core",
+                debuffs: res.debuffs,
+                isDouble: !!res.isDouble,
+                isTeam: !!teamRule,
+                isDaily: myOnlineRollData ? myOnlineRollData.isDaily : false,
+                dailyText: myOnlineRollData ? myOnlineRollData.dailyText : null
+            };
+        }
+
+        const card = document.createElement("div");
+        card.className = "party-card winner";
+        card.innerHTML = `
+            <div class="party-card-top">
+                <span>👤 ${res.name} ${isMe ? "(Ты)" : ""}</span>
+                <span class="party-card-role">${res.role.icon} ${res.role.name}</span>
+            </div>
+            ${withHero && res.hero ? `<div style="display:flex;align-items:center;gap:10px;margin:8px 0;background:rgba(15,23,42,0.75);padding:8px 10px;border-radius:10px;border:1px solid rgba(251,191,36,0.35);">
+                <img src="${res.hero.img}" alt="" style="width:64px;height:36px;border-radius:6px;object-fit:cover;">
+                <b style="color:#fff;font-size:15px;">${res.hero.name}</b>
+            </div>` : ""}
+            <div class="party-card-debuff" style="color:#fde047;">💀 ${res.debuffs.join(" + ")}</div>
+        `;
+        resultsBox.appendChild(card);
+        lines.push(`• ${res.name}: ${withHero && res.hero ? res.hero.name + " • " : ""}${res.role.name} — ${res.debuffs.join(" + ")}`);
+    });
+    lastLobbyResultText = lines.join("\n");
 }
