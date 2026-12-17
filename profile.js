@@ -252,11 +252,6 @@ function ensureAdminModal() {
         backdrop = document.createElement("div");
         backdrop.id = "admin-modal-backdrop";
         backdrop.style.cssText = "position:fixed;inset:0;z-index:99990;background:rgba(3,7,18,0.88);display:none;align-items:center;justify-content:center;padding:16px;";
-        backdrop.addEventListener("click", (e) => {
-            if (e.target === backdrop) {
-                backdrop.style.display = "none";
-            }
-        });
 
         const adm = document.createElement("div");
         adm.id = "admin-modal";
@@ -266,6 +261,7 @@ function ensureAdminModal() {
     }
     return document.getElementById("admin-modal");
 }
+
 
 function toggleAdminModal() {
     if (!isUserAdmin()) return;
