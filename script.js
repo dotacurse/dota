@@ -437,3 +437,21 @@ window.cycleTheme = function () {
 };
 
 applySiteTheme(localStorage.getItem("dotaCurseTheme") || "cyberpunk");
+// === ВЗАИМОИСКЛЮЧЕНИЕ: ДВОЙНОЕ ПРОКЛЯТИЕ И ПРОКЛЯТИЕ ДНЯ ===
+(function initMutuallyExclusiveCurses() {
+    const hcToggle = document.getElementById("hardcore-toggle");
+    const dailyToggle = document.getElementById("daily-curse-toggle");
+    if (!hcToggle || !dailyToggle) return;
+
+    hcToggle.addEventListener("change", () => {
+        if (hcToggle.checked && dailyToggle.checked) {
+            dailyToggle.checked = false;
+        }
+    });
+
+    dailyToggle.addEventListener("change", () => {
+        if (dailyToggle.checked && hcToggle.checked) {
+            hcToggle.checked = false;
+        }
+    });
+})();
