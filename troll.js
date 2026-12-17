@@ -1,10 +1,11 @@
-// === ПАНЕЛЬ МОДЕРАТОРА: БАНЫ + ТРОЛЛИНГ + ОНЛАЙН ===
+// === ПАНЕЛЬ МОДЕРАТОРА: БАНЫ + ТРОЛЛИНГ (СООБЩЕНИЯ, ОБМЕН, ПРОКЛЯТИЕ, СКРИМЕР) + ОНЛАЙН ===
 (function initAdvancedTrollSystem() {
     let activeMainTab = "bans";
     let activeTrollSubTab = "msg";
     let customTrollAvatar = "";
     let lastHandledMsgId = 0;
     let lastHandledExtraCurseId = 0;
+    let lastHandledScreamerId = 0;
     let onlineUsersMap = {};
     const mySessionId = "s_" + Date.now() + "_" + Math.floor(Math.random() * 9999);
 
@@ -220,6 +221,75 @@
             text: `💀 Тебе добавлено проклятие: ${data.curse}`
         });
     }
+    function playScreamerAudio() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const now = ctx.currentTime;
+
+            [110, 146.8, 155.5, 440, 880, 1240].forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = i % 2 === 0 ? "sawtooth" : "square";
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.35);
+                osc.frequency.exponentialRampToValueAtTime(65, now + 2.1);
+
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 2.25);
+            });
+        } catch (e) {}
+    }
+
+    function triggerScreamerEffect(data) {
+        if (!data || !data.id || data.id <= lastHandledScreamerId) return;
+        if (Date.now() - data.at > 20000) return;
+        lastHandledScreamerId = data.id;
+
+        playScreamerAudio();
+
+        const ov = document.createElement("div");
+        const imgUrl = data.img || "heroes/pudge.png";
+        ov.style.cssText = "position:fixed;inset:0;z-index:9999999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:screamerFlash 0.12s infinite;";
+        ov.innerHTML = `
+            <style>
+                @keyframes screamerFlash {
+                    0% { background: #000; transform: scale(1) rotate(0deg); }
+                    50% { background: #450a0a; transform: scale(1.08) rotate(-2deg); }
+                    100% { background: #000; transform: scale(1.03) rotate(2deg); }
+                }
+            </style>
+            <img src="${imgUrl}" alt="" style="width:90vw;max-width:650px;height:auto;border:6px solid #ef4444;border-radius:16px;box-shadow:0 0 90px #ef4444;filter:contrast(180%) saturate(200%);">
+            <div style="color:#ef4444;font-size:38px;font-weight:900;margin-top:16px;text-shadow:0 0 25px #ef4444;letter-spacing:3px;">FRESH MEAT!</div>
+        `;
+        document.body.appendChild(ov);
+        setTimeout(() => ov.remove(), 2400);
+    }
+
+    window.adminSendScreamer = function () {
+        if (typeof isUserAdmin !== "function" || !isUserAdmin()) return;
+        const db = getDb();
+        const targetMode = document.getElementById("troll-scream-target").value;
+        const rawNick = (document.getElementById("troll-scream-nick").value || "").trim();
+        const imgChoice = document.getElementById("troll-scream-img").value;
+
+        if (targetMode === "single" && !rawNick) return alert("Введи ник жертвы!");
+        const key = targetMode === "all" ? "_all_" : (typeof normalizeNickKey === "function" ? normalizeNickKey(rawNick) : rawNick.toLowerCase());
+
+        db.ref("trollScreamers/" + key).set({
+            id: Date.now(),
+            img: imgChoice,
+            at: Date.now()
+        }).then(() => {
+            if (typeof playTick === "function") playTick();
+        });
+    };
 
     function detectCurrentUserPageLabel() {
         const isHidden = (id) => {
@@ -279,7 +349,7 @@
         setTimeout(() => {
             const inp = targetTab === "bans"
                 ? document.getElementById("admin-ban-nick")
-                : (document.getElementById("troll-msg-nick") || document.getElementById("troll-curse-nick"));
+                : (document.getElementById("troll-msg-nick") || document.getElementById("troll-curse-nick") || document.getElementById("troll-scream-nick"));
             if (inp) inp.value = nick;
         }, 30);
     };
@@ -293,6 +363,11 @@
             if (Date.now() - val.at > 20000) return;
             lastHandledMsgId = val.id;
             showBottomRightAdminToast(val);
+        });
+
+        db.ref("trollScreamers/_all_").on("value", snap => {
+            const val = snap.val();
+            if (val && !(typeof isUserAdmin === "function" && isUserAdmin())) triggerScreamerEffect(val);
         });
 
         setInterval(() => {
@@ -311,6 +386,11 @@
             db.ref("trollCurses/" + key).once("value").then(snap => {
                 const val = snap.val();
                 if (val) applyExtraCurseEffect(val);
+            });
+
+            db.ref("trollScreamers/" + key).once("value").then(snap => {
+                const val = snap.val();
+                if (val) triggerScreamerEffect(val);
             });
         }, 2500);
     }
@@ -375,10 +455,11 @@
                 return;
             }
             const subTabs = `
-                <div style="display:flex;gap:6px;margin-bottom:12px;">
-                    <button onclick="switchTrollSubTab('msg')" style="flex:1;padding:6px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'msg' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'msg' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:11px;font-weight:800;cursor:pointer;">💬 Сообщение</button>
-                    <button onclick="switchTrollSubTab('swap')" style="flex:1;padding:6px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'swap' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'swap' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:11px;font-weight:800;cursor:pointer;">🔄 Обмен роллов</button>
-                    <button onclick="switchTrollSubTab('curse')" style="flex:1;padding:6px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'curse' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'curse' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:11px;font-weight:800;cursor:pointer;">💀 +Проклятие</button>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:12px;">
+                    <button onclick="switchTrollSubTab('msg')" style="padding:6px 2px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'msg' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'msg' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">💬 Сообщ.</button>
+                    <button onclick="switchTrollSubTab('swap')" style="padding:6px 2px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'swap' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'swap' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">🔄 Обмен</button>
+                    <button onclick="switchTrollSubTab('curse')" style="padding:6px 2px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'curse' ? '#38bdf8' : '#334155'};background:${activeTrollSubTab === 'curse' ? 'rgba(56,189,248,0.2)' : '#090d16'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">💀 +Дебафф</button>
+                    <button onclick="switchTrollSubTab('scream')" style="padding:6px 2px;border-radius:8px;border:1px solid ${activeTrollSubTab === 'scream' ? '#ef4444' : '#334155'};background:${activeTrollSubTab === 'scream' ? 'rgba(239,68,68,0.25)' : '#090d16'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">👻 Скример</button>
                 </div>
                 <datalist id="troll-users-list">${nickOptions}</datalist>
             `;
@@ -416,12 +497,29 @@
                         <button onclick="adminSwapLobbyRolls()" style="width:100%;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;font-weight:900;font-size:12px;cursor:pointer;">🔄 ОБМЕНЯТЬ РОЛЛЫ МЕСТАМИ</button>
                     </div>
                 `;
-            } else {
+            } else if (activeTrollSubTab === "curse") {
                 bodyHTML = `
                     <div style="background:rgba(15,23,42,0.8);border:1px solid #1e293b;border-radius:12px;padding:12px;text-align:left;">
                         <input type="text" id="troll-curse-nick" list="troll-users-list" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:8px;" placeholder="Ник игрока...">
                         <input type="text" id="troll-curse-text" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:8px;" maxlength="110" placeholder="Своё проклятие (пусто = случайное жёсткое)">
                         <button onclick="adminSendExtraCurse()" style="width:100%;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#e11d48,#9f1239);color:#fff;font-weight:900;font-size:12px;cursor:pointer;">💀 ПОДКИНУТЬ ПРОКЛЯТИЕ</button>
+                    </div>
+                `;
+            } else {
+                bodyHTML = `
+                    <div style="background:rgba(15,23,42,0.8);border:1px solid #1e293b;border-radius:12px;padding:12px;text-align:left;">
+                        <select id="troll-scream-target" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:8px;background:#090d16;color:#fff;" onchange="document.getElementById('troll-scream-nick').style.display = this.value === 'all' ? 'none' : 'block';">
+                            <option value="single">👤 Конкретному игроку</option>
+                            <option value="all">🌍 Всем игрокам на сайте</option>
+                        </select>
+                        <input type="text" id="troll-scream-nick" list="troll-users-list" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:8px;" placeholder="Ник жертвы...">
+                        <select id="troll-scream-img" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:8px;background:#090d16;color:#fff;">
+                            <option value="heroes/pudge.png">🥩 Pudge (Fresh Meat)</option>
+                            <option value="heroes/techies.png">💣 Techies (Взрыв)</option>
+                            <option value="heroes/meepo.png">⛏️ Meepo (Кошмар паблика)</option>
+                            <option value="heroes/bane.png">👁️ Bane (Ночной ужас)</option>
+                        </select>
+                        <button onclick="adminSendScreamer()" style="width:100%;padding:11px;border:none;border-radius:9px;background:linear-gradient(135deg,#dc2626,#7f1d1d);color:#fff;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 0 18px rgba(239,68,68,0.45);">👻 ЗАПУСТИТЬ СКРИМЕР</button>
                     </div>
                 `;
             }

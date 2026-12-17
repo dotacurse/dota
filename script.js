@@ -506,3 +506,123 @@ applySiteTheme(localStorage.getItem("dotaCurseTheme") || "cyberpunk");
         }
     });
 })();
+// === ПРОКЛЯТИЕ ДНЯ НА ГЛАВНОЙ, СКРЫТИЕ +MMR В ОБЫЧНОМ РЕЖИМЕ И ВИДЖЕТ «КНИГА ПРОКЛЯТИЙ» ===
+(function initHomeDailyMmrAndBook() {
+    // 1. Живое обновление Проклятия дня на главном экране
+    function updateHomeDailyBanner() {
+        const textEl = document.getElementById("home-daily-text");
+        const timerEl = document.getElementById("home-daily-timer");
+        if (textEl) {
+            if (typeof getTodayDailyCurse === "function") {
+                const dObj = getTodayDailyCurse();
+                textEl.innerText = dObj.text;
+            } else if (typeof dailyCursesList !== "undefined" && dailyCursesList.length > 0) {
+                const dayIdx = Math.floor(Date.now() / 86400000) % dailyCursesList.length;
+                textEl.innerText = dailyCursesList[dayIdx];
+            }
+        }
+        if (timerEl) {
+            const now = new Date();
+            const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+            const diff = Math.max(0, midnight - now);
+            const h = String(Math.floor(diff / 3600000)).padStart(2, "0");
+            const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, "0");
+            const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, "0");
+            timerEl.innerText = `⏳ ${h}:${m}:${s}`;
+        }
+    }
+
+    updateHomeDailyBanner();
+    setInterval(updateHomeDailyBanner, 1000);
+
+    // 2. Убираем +MMR в Обычном режиме на всех чекбоксах
+    const origSelectCat = window.selectGameCategory;
+    if (typeof origSelectCat === "function") {
+        window.selectGameCategory = function (cat) {
+            origSelectCat.apply(this, arguments);
+            const isRanked = cat === "ranked";
+
+            const hcInput = document.getElementById("hardcore-toggle");
+            if (hcInput && hcInput.parentElement) {
+                hcInput.parentElement.lastChild.textContent = isRanked
+                    ? " 💀 Двойное проклятие (+10 / -5 MMR в рейтинге)"
+                    : " 💀 Двойное проклятие (2 условия сразу)";
+            }
+
+            const dailyInput = document.getElementById("daily-curse-toggle");
+            if (dailyInput && dailyInput.parentElement) {
+                dailyInput.parentElement.lastChild.textContent = isRanked
+                    ? " ⚡ Проклятие дня (Дабл-рейтинг: +80 / -50 MMR • 1 раз в день)"
+                    : " ⚡ Проклятие дня (Доп. испытание дня • 1 раз в день)";
+            }
+
+            const partyHc = document.getElementById("party-hardcore-toggle");
+            if (partyHc && partyHc.parentElement) {
+                partyHc.parentElement.lastChild.textContent = isRanked
+                    ? " 💀 Двойное проклятие (+10 / -5 MMR)"
+                    : " 💀 Двойное проклятие (2 условия)";
+            }
+
+            const partyTeam = document.getElementById("party-team-toggle");
+            if (partyTeam && partyTeam.parentElement) {
+                partyTeam.parentElement.lastChild.textContent = isRanked
+                    ? " 👑 Командный челлендж (+15 / -10 MMR)"
+                    : " 👑 Командный челлендж на весь отряд";
+            }
+        };
+    }
+
+    // 3. Виджет «Книга Проклятий» (Батл-пасс) в левом нижнем углу главного экрана
+    function createCurseBookWidget() {
+        if (document.getElementById("curse-book-corner")) return;
+        const widget = document.createElement("div");
+        widget.id = "curse-book-corner";
+        widget.className = "home-only";
+        widget.style.cssText = "position:fixed;bottom:18px;left:18px;z-index:900;width:255px;background:linear-gradient(135deg,rgba(15,23,42,0.92),rgba(30,27,75,0.92));border:1px solid rgba(168,85,247,0.55);border-radius:14px;padding:11px 14px;box-shadow:0 10px 30px rgba(0,0,0,0.6),0 0 18px rgba(168,85,247,0.25);cursor:pointer;transition:transform 0.2s ease,border-color 0.2s ease;";
+        widget.onmouseenter = () => { widget.style.transform = "translateY(-3px)"; widget.style.borderColor = "#c084fc"; };
+        widget.onmouseleave = () => { widget.style.transform = "translateY(0)"; widget.style.borderColor = "rgba(168,85,247,0.55)"; };
+        widget.onclick = () => {
+            if (typeof playSlotWin === "function") playSlotWin();
+            openCurseBookModal();
+        };
+
+        widget.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:900;color:#e9d5ff;letter-spacing:0.3px;">📖 КНИГА ПРОКЛЯТИЙ</span>
+                <span id="curse-book-lvl" style="background:rgba(168,85,247,0.3);color:#f3e8ff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;border:1px solid rgba(192,132,252,0.4);">УР. 1</span>
+            </div>
+            <div style="width:100%;height:7px;background:rgba(15,23,42,0.9);border-radius:99px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);margin-bottom:5px;">
+                <div id="curse-book-bar" style="width:15%;height:100%;background:linear-gradient(90deg,#a855f7,#ec4899);border-radius:99px;"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;font-weight:700;">
+                <span>Сезон 1 • Пропуск</span>
+                <span style="color:#c084fc;">Открыть →</span>
+            </div>
+        `;
+        document.body.appendChild(widget);
+    }
+
+    window.openCurseBookModal = function () {
+        let modal = document.getElementById("curse-book-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "curse-book-modal";
+            modal.style.cssText = "position:fixed;inset:0;z-index:99985;background:rgba(3,7,18,0.88);display:none;align-items:center;justify-content:center;padding:16px;";
+            modal.innerHTML = `
+                <div style="max-width:520px;width:100%;background:linear-gradient(180deg,#0f172a 0%,#090d16 100%);border:2px solid #a855f7;border-radius:20px;padding:24px;box-shadow:0 20px 60px rgba(168,85,247,0.35);color:#f8fafc;text-align:center;position:relative;">
+                    <button onclick="document.getElementById('curse-book-modal').style.display='none'" style="position:absolute;top:14px;right:14px;background:rgba(30,41,59,0.9);border:1px solid #475569;color:#cbd5e1;width:30px;height:30px;border-radius:8px;font-weight:800;cursor:pointer;">✖</button>
+                    <div style="font-size:42px;margin-bottom:6px;">📖</div>
+                    <h2 style="margin:0 0 6px 0;font-size:22px;font-weight:900;color:#e9d5ff;">КНИГА ПРОКЛЯТИЙ • СЕЗОН 1</h2>
+                    <p style="color:#94a3b8;font-size:13px;margin:0 0 16px 0;">Выполняй проклятия в матчах, копи опыт и открывай уникальные награды!</p>
+                    <div style="background:rgba(168,85,247,0.12);border:1px dashed rgba(192,132,252,0.5);border-radius:14px;padding:18px;color:#d8b4fe;font-size:13px;font-weight:700;">
+                        🚧 Раздел наград и уровней в разработке.<br>Скоро здесь появятся эксклюзивные титулы, рамки и эффекты!
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+        modal.style.display = "flex";
+    };
+
+    createCurseBookWidget();
+})();

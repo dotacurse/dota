@@ -184,7 +184,11 @@ async function spin() {
 function acceptContract() {
     if (!pendingSpinData) return;
     playSlotWin();
-    localStorage.setItem("dotaCurseActiveContract", JSON.stringify(pendingSpinData));
+    const contractWithTime = {
+        ...pendingSpinData,
+        acceptedAt: Math.floor(Date.now() / 1000) - 60
+    };
+    localStorage.setItem("dotaCurseActiveContract", JSON.stringify(contractWithTime));
     renderActiveContractState();
 }
 
@@ -233,18 +237,28 @@ function renderActiveContractState() {
 
     if (box) {
         box.classList.remove("hidden");
-        const catTag = c.category === "ranked" ? `<span style="color:#fbbf24;font-weight:800;">[🏆 РЕЙТИНГ]</span> ` : "";
+        const isRanked = c.category === "ranked";
+        const catTag = isRanked ? `<span style="color:#fbbf24;font-weight:800;">[🏆 РЕЙТИНГ]</span> ` : "";
         const heroTxt = c.hero ? `Герой: <b>${c.hero}</b> • ` : "";
-        const dailyBadge = c.isDaily ? `<br><span style="color:#fde047;">⚡ Проклятие дня x2 активно!</span>` : "";
-        document.getElementById("active-contract-info").innerHTML = `${catTag}${heroTxt}Роль: <b>${c.lane}</b><br>💀 ${c.debuffs.join(" + ")}${dailyBadge}`;
+        const dailyBadge = (isRanked && c.isDaily) ? `<br><span style="color:#fde047;">⚡ Проклятие дня x2 активно!</span>` : "";
+
+        box.innerHTML = `
+            <div style="color: #fbbf24; font-weight: 800; font-size: 14px; margin-bottom: 6px;">⚔️ КОНТРАКТ ПРИНЯТ! Сыграй катку на привязанном Steam:</div>
+            <div id="active-contract-info" style="color: #e2e8f0; font-size: 13px; margin-bottom: 12px;">${catTag}${heroTxt}Роль: <b>${c.lane}</b><br>💀 ${c.debuffs.join(" + ")}${dailyBadge}</div>
+            <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+                <button class="btn" id="contract-verify-btn" style="margin: 0; padding: 11px 22px; font-size: 14px;" onclick="submitContractMatch()">🔄 Проверить последнюю игру</button>
+            </div>
+            <div id="contract-status-msg" style="font-size: 12px; margin-top: 8px;"></div>
+            <button onclick="skipContract()" style="background: transparent; border: none; color: #94a3b8; text-decoration: underline; font-size: 12px; margin-top: 8px; cursor: pointer;">Сдаться и скипнуть контракт (+1 скип)</button>
+        `;
     }
 }
+
 function calcRolePerformanceScore(player, laneType, isWin) {
     const kills = player.kills || 0;
     const deaths = Math.max(1, player.deaths || 1);
     const assists = player.assists || 0;
 
-    // Для саппорта сильнее ценятся ассисты, для кора — киллы
     const weightedKda = laneType === "support"
         ? (kills * 0.8 + assists * 1.35) / deaths
         : (kills * 1.3 + assists * 0.85) / deaths;
@@ -252,6 +266,7 @@ function calcRolePerformanceScore(player, laneType, isWin) {
     const baseWinBonus = isWin ? 1.2 : 0;
     return Math.min(6.0, Math.max(0.5, weightedKda + baseWinBonus));
 }
+
 
 async function submitContractMatch() {
     const db = typeof getProfileDb === "function" ? getProfileDb() : window.firebaseDB;
@@ -261,40 +276,46 @@ async function submitContractMatch() {
 
     const steamId = (localStorage.getItem("dotaCurseSteamId") || "").trim().replace(/\D/g, "");
     if (!steamId) {
-        return alert("Открой профиль в правом верхнем углу, впиши свой Steam ID32 и нажми «Сохранить профиль»!");
+        return alert("Открой профиль в правом верхнем углу, привяжи свой Steam (ссылку на профиль/Dotabuff или ID32) и нажми «Сохранить»!");
     }
-
-    const matchId = document.getElementById("contract-match-input").value.trim().replace(/\D/g, "");
-    if (matchId.length < 8) return alert("Введи корректный Match ID (обычно 10 цифр)!");
 
     const rawContract = localStorage.getItem("dotaCurseActiveContract");
     const contract = rawContract ? JSON.parse(rawContract) : null;
+    if (!contract) return;
 
     const btn = document.getElementById("contract-verify-btn");
     const statusEl = document.getElementById("contract-status-msg");
     btn.disabled = true;
     statusEl.style.color = "#38bdf8";
-    statusEl.innerText = "⏳ Проверяем матч, героя и KDA через серверы Dota 2...";
+    statusEl.innerText = "⏳ Сканируем последние матчи твоего Steam...";
 
     try {
-        const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
-        if (usedSnap.exists()) throw new Error("Этот Match ID уже был сдан ранее!");
-
         const host = "api." + "opendota.com";
-        const res = await fetch("https://" + host + "/api/matches/" + matchId);
-        if (!res.ok) throw new Error("Матч не найден (проверь ID или открой историю матчей в настройках Доты).");
-        const match = await res.json();
+        const recentRes = await fetch(`https://${host}/api/players/${steamId}/recentMatches`);
+        if (!recentRes.ok) throw new Error("Не удалось загрузить историю матчей (открой общедоступную историю матчей в настройках Доты).");
+        const recentMatches = await recentRes.json();
 
-        const player = (match.players || []).find(p => String(p.account_id) === String(steamId));
-        if (!player) throw new Error("Твой Steam ID не найден среди игроков этого матча!");
+        if (!Array.isArray(recentMatches) || recentMatches.length === 0) {
+            throw new Error("Не найдено свежих матчей на этом аккаунте Steam.");
+        }
+
+        const minStartTime = contract.acceptedAt || 0;
+        const freshMatch = recentMatches.find(m => (m.start_time || 0) >= minStartTime);
+        if (!freshMatch) {
+            throw new Error("Свежая игра после принятия контракта пока не появилась в истории Dota 2 (подожди 1–2 минуты после конца катки).");
+        }
+
+        const matchId = String(freshMatch.match_id);
+        const usedSnap = await db.ref("usedMatches/" + matchId).once("value");
+        if (usedSnap.exists()) throw new Error("Последний матч уже был засчитан ранее!");
 
         let wrongHero = false;
         let playedHeroName = "";
-        if (contract && contract.heroSlug) {
-            const heroesRes = await fetch("https://" + host + "/api/heroes");
+        if (contract.heroSlug) {
+            const heroesRes = await fetch(`https://${host}/api/heroes`);
             if (heroesRes.ok) {
                 const allHeroes = await heroesRes.json();
-                const playedHero = allHeroes.find(h => h.id === player.hero_id);
+                const playedHero = allHeroes.find(h => h.id === freshMatch.hero_id);
                 if (playedHero) {
                     playedHeroName = playedHero.localized_name;
                     const actualSlug = playedHero.name.replace("npc_dota_hero_", "").toLowerCase();
@@ -308,7 +329,7 @@ async function submitContractMatch() {
         const userRef = db.ref("users/" + currentUser.uid);
         const uSnap = await userRef.once("value");
         const d = uSnap.val() || {};
-        const isRanked = contract && contract.category === "ranked";
+        const isRanked = contract.category === "ranked";
 
         if (wrongHero) {
             await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, skipped: true, at: Date.now() });
@@ -324,13 +345,13 @@ async function submitContractMatch() {
             localStorage.removeItem("dotaCurseActiveContract");
             pendingSpinData = null;
             statusEl.style.color = "#fbbf24";
-            statusEl.innerText = `⚠️ Ты пикнул ${playedHeroName} вместо ${contract.hero}! Засчитан СКИП (+1 к скипам).`;
-            setTimeout(() => { renderActiveContractState(); }, 3000);
+            statusEl.innerText = `⚠️ В последнем матче ты пикнул ${playedHeroName} вместо ${contract.hero}! Засчитан СКИП (+1 к скипам).`;
+            setTimeout(() => { renderActiveContractState(); }, 3200);
             return;
         }
 
-        const isRadiant = player.player_slot < 128;
-        const isWin = (isRadiant && match.radiant_win) || (!isRadiant && !match.radiant_win);
+        const isRadiant = freshMatch.player_slot < 128;
+        const isWin = (isRadiant && freshMatch.radiant_win) || (!isRadiant && !freshMatch.radiant_win);
 
         await db.ref("usedMatches/" + matchId).set({ uid: currentUser.uid, win: isWin, ranked: isRanked, at: Date.now() });
 
@@ -342,14 +363,14 @@ async function submitContractMatch() {
             losses: (d.losses || 0) + (isWin ? 0 : 1)
         };
 
-        let resultMsg = isWin ? "✅ Победа засчитана! (+1 к играм)" : "💀 Поражение засчитано! (+1 к играм)";
+        let resultMsg = isWin ? "✅ Победа в последнем матче засчитана! (+1 к играм)" : "💀 Поражение в последнем матче засчитано! (+1 к играм)";
 
         if (isRanked) {
             const calGames = d.calGames || 0;
             const isCalibrated = d.isCalibrated || false;
 
             if (!isCalibrated && calGames < 10) {
-                const perf = calcRolePerformanceScore(player, contract.laneType || "core", isWin);
+                const perf = calcRolePerformanceScore(freshMatch, contract.laneType || "core", isWin);
                 const newCalGames = calGames + 1;
                 const newCalScore = (d.calScore || 0) + perf;
                 updates.calGames = newCalGames;
@@ -363,7 +384,7 @@ async function submitContractMatch() {
                     const rankObj = typeof getRankByMMR === "function" ? getRankByMMR(startMmr) : { icon: "🏆", name: "Калиброван" };
                     resultMsg = `🎉 КАЛИБРОВКА ЗАВЕРШЕНА! Твой рейтинг: ${startMmr} MMR (${rankObj.icon} ${rankObj.name})!`;
                 } else {
-                    resultMsg = `🏆 Калибровка: ${newCalGames} из 10 игр сыграно (KDA: ${player.kills}/${player.deaths}/${player.assists})!`;
+                    resultMsg = `🏆 Калибровка: ${newCalGames} из 10 игр сыграно (KDA: ${freshMatch.kills}/${freshMatch.deaths}/${freshMatch.assists})!`;
                 }
             } else {
                 let delta = isWin ? 40 : -25;

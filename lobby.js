@@ -5,6 +5,7 @@ let roomRef = null;
 let lastLobbyResultText = "";
 let lastHandledSpinId = 0;
 let lastHandledLobbyTrollId = 0;
+let lastHandledEmojiId = 0;
 let myOnlineRollData = null;
 
 function getLobbyDb() {
@@ -42,16 +43,22 @@ function initOnlineScreenHTML() {
     if (typeof getTodayDailyCurse === "function") {
         const dObj = getTodayDailyCurse();
         const used = localStorage.getItem("dotaCurseDailyUsedDate") === dObj.dateKey;
+        const dailyLabel = isRanked
+            ? "⚡ Проклятие дня (Дабл-рейтинг x2 • 1 раз в день)"
+            : "⚡ Проклятие дня (Доп. испытание • 1 раз в день)";
         dailyHtml = `
             <div style="margin-top:10px;padding:8px 10px;background:rgba(250,204,21,0.1);border:1px solid rgba(250,204,21,0.3);border-radius:10px;text-align:left;">
                 <label class="hardcore-label" style="margin:0;color:#fde047;">
                     <input type="checkbox" id="online-daily-toggle" ${used ? "disabled" : ""}>
-                    <span>⚡ Проклятие дня (Дабл-рейтинг x2 • 1 раз в день)</span>
+                    <span>${dailyLabel}</span>
                 </label>
                 <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${used ? "⏳ Сегодня уже использовано." : "📜 Условие: " + dObj.text}</div>
             </div>
         `;
     }
+
+    const hcLabel = isRanked ? "💀 Двойное проклятие (+10 / -5 MMR)" : "💀 Двойное проклятие (2 условия)";
+    const teamLabel = isRanked ? "👑 Командный челлендж (+15 / -10 MMR)" : "👑 Командный челлендж на весь отряд";
 
     screen.innerHTML = `
         <div class="top-bar">
@@ -98,10 +105,23 @@ function initOnlineScreenHTML() {
             <div class="settings-panel">
                 <div style="font-size: 12px; color: #94a3b8; margin-bottom: 8px; text-align: left;">Игроки в лобби (до 5 чел):</div>
                 <div id="lobby-players-list" class="lobby-players-list"></div>
+
+                <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+                    <span style="font-size: 11px; color: #94a3b8; font-weight: 700;">Реакция:</span>
+                    <div style="display: flex; gap: 6px;">
+                        <button onclick="sendLobbyEmoji('🔥')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">🔥</button>
+                        <button onclick="sendLobbyEmoji('💀')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">💀</button>
+                        <button onclick="sendLobbyEmoji('🤡')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">🤡</button>
+                        <button onclick="sendLobbyEmoji('😱')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">😱</button>
+                        <button onclick="sendLobbyEmoji('❤️')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">❤️</button>
+                        <button onclick="sendLobbyEmoji('👑')" style="background:rgba(30,41,59,0.85);border:1px solid #475569;border-radius:8px;padding:5px 9px;font-size:16px;cursor:pointer;">👑</button>
+                    </div>
+                </div>
+
                 ${dailyHtml}
                 <div id="host-controls" class="party-toggles hidden" style="margin-top: 12px;">
-                    <label class="hardcore-label"><input type="checkbox" id="online-hardcore-toggle"> 💀 Двойное проклятие (+10 / -5 MMR)</label>
-                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="online-team-toggle"> 👑 Командный челлендж (+15 / -10 MMR)</label>
+                    <label class="hardcore-label"><input type="checkbox" id="online-hardcore-toggle"> ${hcLabel}</label>
+                    <label class="hardcore-label" style="color: #c4b5fd;"><input type="checkbox" id="online-team-toggle"> ${teamLabel}</label>
                 </div>
             </div>
 
@@ -126,6 +146,36 @@ function generateCode() {
     let res = "";
     for (let i = 0; i < 4; i++) res += chars[Math.floor(Math.random() * chars.length)];
     return res;
+}
+
+function sendLobbyEmoji(emoji) {
+    if (!roomRef || !currentRoomCode) return;
+    if (typeof playTick === "function") playTick();
+    roomRef.child("lastEmoji").set({
+        id: Date.now() + "_" + Math.floor(Math.random() * 999),
+        emoji: emoji,
+        from: getLobbyPlayerName(),
+        at: Date.now()
+    });
+}
+
+function showFloatingLobbyEmoji(emoji, fromName) {
+    const el = document.createElement("div");
+    const leftPos = 20 + Math.floor(Math.random() * 60);
+    el.style.cssText = `position:fixed;bottom:90px;left:${leftPos}%;z-index:99992;pointer-events:none;display:flex;flex-direction:column;align-items:center;transform:translateY(20px) scale(0.7);opacity:0;transition:transform 1.8s cubic-bezier(0.16,1,0.3,1),opacity 1.8s ease;`;
+    el.innerHTML = `
+        <div style="font-size:42px;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.7));">${emoji}</div>
+        <div style="background:rgba(15,23,42,0.88);border:1px solid #38bdf8;color:#e0f2fe;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;margin-top:2px;">${fromName || "Игрок"}</div>
+    `;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => {
+        el.style.transform = "translateY(-190px) scale(1.15)";
+        el.style.opacity = "1";
+    });
+    setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 400);
+    }, 1500);
 }
 
 function createOnlineRoom() {
@@ -197,8 +247,8 @@ function joinOnlineRoom() {
 }
 
 function enterRoomUI(code, password) {
-    playSlotWin();    
-        sessionStorage.setItem("dotaCurseActiveRoom", JSON.stringify({
+    playSlotWin();
+    sessionStorage.setItem("dotaCurseActiveRoom", JSON.stringify({
         code: code,
         playerId: currentPlayerId,
         isHost: isRoomHost,
@@ -232,6 +282,13 @@ function enterRoomUI(code, password) {
             </div>
         `).join("");
 
+        if (data.lastEmoji && data.lastEmoji.id && data.lastEmoji.id !== lastHandledEmojiId) {
+            if (Date.now() - (data.lastEmoji.at || 0) < 10000) {
+                lastHandledEmojiId = data.lastEmoji.id;
+                showFloatingLobbyEmoji(data.lastEmoji.emoji, data.lastEmoji.from);
+            }
+        }
+
         if (data.status === "spinning" && data.spinId && data.spinId !== lastHandledSpinId) {
             lastHandledSpinId = data.spinId;
             runSyncedOnlineRoulette(data.results, data.teamRule, data.mode, data.category || "normal", !!data.isDouble);
@@ -240,11 +297,12 @@ function enterRoomUI(code, password) {
         if (data.trollSwap && data.trollSwap.id && data.trollSwap.id !== lastHandledLobbyTrollId) {
             lastHandledLobbyTrollId = data.trollSwap.id;
             renderSwappedOnlineCards(data.results, data.mode, data.teamRule, data.category || "normal");
-            triggerLobbySwapAnimation(data.trollSwap.idx1, data.trollSwap.idx2, data.trollSwap.by);
+            if (data.trollSwap.idx1 !== undefined && data.trollSwap.idx2 !== undefined) {
+                triggerLobbySwapAnimation(data.trollSwap.idx1, data.trollSwap.idx2, data.trollSwap.by);
+            }
         }
     });
 }
-
 function startOnlineSpin() {
     if (!isRoomHost || !roomRef) return;
     roomRef.once("value").then(snap => {
@@ -268,6 +326,7 @@ function startOnlineSpin() {
         roomRef.update({ status: "spinning", spinId: Date.now(), teamRule, isDouble: isHardcore, results });
     });
 }
+
 function runSyncedOnlineRoulette(results, teamRule, mode, category, isDouble) {
     initAudio();
     window.isSpinning = true;
@@ -388,10 +447,14 @@ function runSyncedOnlineRoulette(results, teamRule, mode, category, isDouble) {
 function acceptOnlineContract() {
     if (!myOnlineRollData) return;
     playSlotWin();
-    localStorage.setItem("dotaCurseActiveContract", JSON.stringify(myOnlineRollData));
+    const contractWithTime = {
+        ...myOnlineRollData,
+        acceptedAt: Math.floor(Date.now() / 1000) - 60
+    };
+    localStorage.setItem("dotaCurseActiveContract", JSON.stringify(contractWithTime));
     const contractBox = document.getElementById("online-contract-actions");
     if (contractBox) {
-        contractBox.innerHTML = `<div style="color:#4ade80;font-weight:700;font-size:13px;">✅ Вызов принят! После катки сдай Match ID в разделе «Соло» (окно контракта уже ждёт там).</div>`;
+        contractBox.innerHTML = `<div style="color:#4ade80;font-weight:700;font-size:13px;">✅ Вызов принят! После катки нажми «Проверить последнюю игру» в разделе «Соло».</div>`;
     }
 }
 
@@ -433,12 +496,11 @@ function copyOnlineResult() {
 }
 
 function leaveLobby() {
+    sessionStorage.removeItem("dotaCurseActiveRoom");
     if (roomRef && currentPlayerId) {
         roomRef.child("players/" + currentPlayerId).remove();
         roomRef.off();
-    }    
-    sessionStorage.removeItem("dotaCurseActiveRoom");
-
+    }
     currentRoomCode = null;
     backToPartyMode();
 }
@@ -461,7 +523,7 @@ function triggerLobbySwapAnimation(idx1, idx2, modNick) {
         showBottomRightAdminToast({
             from: modNick || "Модератор",
             avatar: "",
-            text: "🔄 Модератор поменял ваши роллы местами!"
+            text: "🔄 Модератор поменял роллы в комнате!"
         });
     }
 }
@@ -510,7 +572,8 @@ function renderSwappedOnlineCards(results, mode, teamRule, category) {
     });
     lastLobbyResultText = lines.join("\n");
 }
-    window.addEventListener("DOMContentLoaded", () => {
+
+window.addEventListener("DOMContentLoaded", () => {
     const saved = sessionStorage.getItem("dotaCurseActiveRoom");
     if (!saved) return;
     try {

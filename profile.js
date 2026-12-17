@@ -102,6 +102,24 @@ function toggleProfileModal() {
     }
 }
 
+function parseSteamInputToId32(raw) {
+    const clean = (raw || "").trim();
+    if (!clean) return "";
+    const match = clean.match(/(\d{6,20})/);
+    if (!match) return "";
+    const numStr = match[1];
+    try {
+        const big = BigInt(numStr);
+        const base64 = BigInt("76561197960265728");
+        if (big > base64) {
+            return String(big - base64);
+        }
+        return String(big);
+    } catch (e) {
+        return numStr;
+    }
+}
+
 function saveProfileSettings() {
     const nickInp = document.getElementById("profile-nick-input");
     const steamInp = document.getElementById("profile-steam-input");
@@ -109,7 +127,14 @@ function saveProfileSettings() {
     if (!nickInp || !steamInp) return;
 
     const val = nickInp.value.trim();
-    const sId = steamInp.value.trim().replace(/\D/g, "");
+    const rawSteam = steamInp.value.trim();
+    const sId = parseSteamInputToId32(rawSteam);
+
+    if (rawSteam && !sId) {
+        alert("Вставь ссылку на свой профиль Steam (https://steamcommunity.com...) или ссылку Dotabuff / цифровой ID!");
+        return;
+    }
+
     customNickname = val;
     userSteamId = sId;
     localStorage.setItem("dotaCurseCustomNick", val);
@@ -127,8 +152,8 @@ function saveProfileSettings() {
     checkCurrentUserBan();
     playSlotWin();
     if (btn) {
-        btn.innerText = "✅ Сохранено!";
-        setTimeout(() => { btn.innerText = "💾 Сохранить профиль"; }, 1800);
+        btn.innerText = sId ? "✅ Steam и профиль сохранены!" : "✅ Профиль сохранён!";
+        setTimeout(() => { btn.innerText = "💾 Сохранить профиль"; }, 2000);
     }
 }
 function switchLeaderboardTab(tab) {
@@ -169,9 +194,12 @@ function renderProfileModalContent() {
         </div>
 
         <div class="profile-nick-box">
-            <label class="profile-nick-label">Никнейм и Steam ID32 (цифры из ссылки Dotabuff)</label>
+            <label class="profile-nick-label">Никнейм и привязка Steam (ссылка на профиль или Dotabuff)</label>
             <input type="text" id="profile-nick-input" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:6px;" maxlength="20" placeholder="Твой ник..." value="${customNickname || currentUser.displayName || ""}">
-            <input type="text" id="profile-steam-input" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:8px;" maxlength="15" placeholder="Steam ID32 (напр. 123456789)" value="${userSteamId}">
+            <input type="text" id="profile-steam-input" class="profile-nick-input" style="width:100%;box-sizing:border-box;margin-bottom:6px;" maxlength="90" placeholder="https://steamcommunity.com... или Dotabuff" value="${userSteamId}">
+            <div style="font-size:11px;color:${userSteamId ? "#4ade80" : "#94a3b8"};margin-bottom:8px;text-align:left;">
+                ${userSteamId ? `🔗 Steam привязан (ID: ${userSteamId})` : "⚠️ Привяжи Steam, чтобы сайт сам проверял твои катки"}
+            </div>
             <button id="profile-nick-save-btn" class="profile-nick-save" style="width:100%;" onclick="saveProfileSettings()">💾 Сохранить профиль</button>
         </div>
 
@@ -261,7 +289,6 @@ function ensureAdminModal() {
     }
     return document.getElementById("admin-modal");
 }
-
 
 function toggleAdminModal() {
     if (!isUserAdmin()) return;
@@ -393,6 +420,9 @@ function adminBanPlayer() {
         bannedBy: currentUser.email,
         moderatorNick: modNick
     }).then(() => {
+        if (typeof pushSiteActivity === "function") {
+            pushSiteActivity("🔨", `${modNick} забанил ${rawNick}`, "#f87171");
+        }
         playSlotWin();
         nickInp.value = "";
         if (reasonInp) reasonInp.value = "";
@@ -551,7 +581,7 @@ function renderLeaderboardFromCache() {
         const top5 = activeUsers.slice(0, 5);
 
         if (top5.length === 0) {
-            listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Прими вызов и сдай первый Match ID!</div>`;
+            listEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;font-size:12px;">Пока нет подтверждённых каток.<br>Прими вызов и проверь первую игру!</div>`;
             return;
         }
 
@@ -586,7 +616,11 @@ function initLeaderboardListener() {
     });
 }
 
-function recordSpinStat() {}
+function recordSpinStat() {
+    if (typeof pushSiteActivity === "function") {
+        pushSiteActivity("🎲", `${getDisplayNick()} крутит рулетку`, "#38bdf8");
+    }
+}
 function recordRiskStat() {}
 
 function initAuthListener() {
@@ -617,6 +651,10 @@ function initAuthListener() {
                     }
                     renderAuthHeader();
                     checkCurrentUserBan();
+                    if (!sessionStorage.getItem("dcJoinLogged")) {
+                        sessionStorage.setItem("dcJoinLogged", "1");
+                        pushSiteActivity("👋", `${getDisplayNick()} зашёл на сайт`, "#4ade80");
+                    }
                 });
             } else {
                 renderAuthHeader();
@@ -640,48 +678,56 @@ window.addEventListener("click", (e) => {
 
 initAuthListener();
 
+window.pushSiteActivity = function (icon, text, color) {
+    const db = getProfileDb();
+    if (!db) return;
+    db.ref("siteActivity").push({
+        icon: icon || "⚡",
+        text: text || "",
+        color: color || "#e2e8f0",
+        at: Date.now()
+    });
+};
+
 function initLiveFeedListener() {
     const feedEl = document.getElementById("live-feed-list");
     const totalEl = document.getElementById("total-site-games");
     const db = getProfileDb();
     if (!feedEl || !db) return;
 
-    db.ref("users").on("value", snap => {
-        let sumGames = 0;
-        const namesMap = {};
+    const box = document.getElementById("live-feed-box");
+    if (box) {
+        const titleSpan = box.querySelector(".history-title span:first-child");
+        if (titleSpan) titleSpan.innerText = "📡 ЛЕНТА АКТИВНОСТИ";
+    }
+
+    db.ref("onlineUsers").on("value", snap => {
+        const count = snap.numChildren();
+        if (totalEl) totalEl.innerText = `🟢 В сети: ${count}`;
+    });
+
+    db.ref("siteActivity").limitToLast(6).on("value", snap => {
+        const events = [];
         snap.forEach(c => {
-            const u = c.val() || {};
-            sumGames += (u.games || 0);
-            namesMap[c.key] = u.nickname || "Игрок";
+            const v = c.val();
+            if (v) events.push(v);
         });
-        if (totalEl) totalEl.innerText = `Всего: ${sumGames} игр`;
+        events.reverse();
 
-        db.ref("usedMatches").orderByChild("at").limitToLast(5).once("value").then(mSnap => {
-            const events = [];
-            mSnap.forEach(mc => {
-                const m = mc.val();
-                if (m) events.push({ id: mc.key, ...m });
-            });
-            events.reverse();
+        if (events.length === 0) {
+            feedEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;">Пока тихо...<br>Крутани рулетку первым!</div>`;
+            return;
+        }
 
-            if (events.length === 0) {
-                feedEl.innerHTML = `<div style="color:#94a3b8;text-align:center;padding:8px;">Пока нет сданных матчей.<br>Стань первым!</div>`;
-                return;
-            }
-
-            feedEl.innerHTML = events.map(ev => {
-                const who = namesMap[ev.uid] || "Игрок";
-                const badge = ev.skipped
-                    ? `<span style="color:#fbbf24;">⏭️ Скип</span>`
-                    : (ev.win ? `<span style="color:#4ade80;">✅ Победа</span>` : `<span style="color:#f87171;">💀 Луз</span>`);
-                return `
-                    <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);">
-                        <span style="font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;">${who}</span>
-                        <span style="font-weight:800;font-size:11px;">${badge}</span>
-                    </div>
-                `;
-            }).join("");
-        });
+        feedEl.innerHTML = events.map(ev => {
+            const timeStr = ev.at ? new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+            return `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,0.65);padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);gap:6px;">
+                    <span style="font-weight:700;color:${ev.color || "#e2e8f0"};font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ev.icon || "⚡"} ${ev.text}</span>
+                    <span style="color:#64748b;font-size:10px;flex-shrink:0;">${timeStr}</span>
+                </div>
+            `;
+        }).join("");
     });
 }
 initLiveFeedListener();
