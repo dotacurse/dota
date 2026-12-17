@@ -29,8 +29,44 @@ function backToStart() {
     showScreen("start-screen");
 }
 
+function requireGoogleAuthForPlay(onSuccess) {
+    if (typeof currentUser !== "undefined" && currentUser) {
+        if (typeof onSuccess === "function") onSuccess();
+        return true;
+    }
+
+    let modal = document.getElementById("auth-required-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "auth-required-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99980;background:rgba(3,7,18,0.88);display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;";
+        modal.addEventListener("click", (e) => {
+            if (e.target === modal) modal.style.display = "none";
+        });
+        modal.innerHTML = `
+            <div style="max-width:400px;width:100%;background:#0f172a;border:2px solid #38bdf8;border-radius:18px;padding:26px;box-shadow:0 15px 45px rgba(0,0,0,0.85);color:#f8fafc;">
+                <div style="font-size:44px;margin-bottom:8px;">🔐</div>
+                <h2 style="margin:0 0 8px 0;font-size:22px;font-weight:900;color:#fff;">Требуется вход в аккаунт</h2>
+                <p style="color:#94a3b8;font-size:13px;line-height:1.45;margin:0 0 18px 0;">
+                    Чтобы крутить рулетку, участвовать в рейтинге MMR и защитить прогресс от накруток, войди через Google.
+                </p>
+                <button class="google-login-btn" style="width:100%;justify-content:center;padding:12px;font-size:15px;" onclick="document.getElementById('auth-required-modal').style.display='none'; loginWithGoogle();">
+                    <span class="g-icon">G</span> Войти через Google
+                </button>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+    modal.style.display = "flex";
+    return false;
+}
+
 function goToCategory() {
     initAudio();
+    if (!requireGoogleAuthForPlay(() => {
+        playSlotWin();
+        showScreen("category-screen");
+    })) return;
     playSlotWin();
     showScreen("category-screen");
 }
@@ -40,6 +76,7 @@ function backToCategory() {
 }
 
 function selectGameCategory(cat) {
+    if (!requireGoogleAuthForPlay()) return;
     playSlotWin();
     selectedCategory = cat;
     const catLabel = cat === "ranked" ? "🏆 Рейтинг • Шаг 2 из 3" : "🔥 Обычный • Шаг 2 из 3";
@@ -88,6 +125,7 @@ function updateDailyCurseCheckboxState() {
     }
 }
 function selectPlayType(type) {
+    if (!requireGoogleAuthForPlay()) return;
     playSlotWin();
     const catPrefix = selectedCategory === "ranked" ? "🏆 Рейтинг • " : "";
     if (type === "solo") {
@@ -110,6 +148,11 @@ function selectPlayType(type) {
         const contractActions = document.getElementById("contract-actions");
         if (contractActions) contractActions.classList.add("hidden");
 
+        const hcToggle = document.getElementById("hardcore-toggle");
+        const dailyToggle = document.getElementById("daily-curse-toggle");
+        if (hcToggle) hcToggle.checked = false;
+        if (dailyToggle) dailyToggle.checked = false;
+
         ["card-hero", "card-lane", "card-debuff"].forEach(id => document.getElementById(id).classList.remove("winner", "lucky", "cursed-x2"));
         updateDailyCurseCheckboxState();
         showScreen("game-screen");
@@ -122,6 +165,7 @@ function selectPlayType(type) {
 }
 
 function selectPartyFormat(format) {
+    if (!requireGoogleAuthForPlay()) return;
     playTick();
     const catPrefix = selectedCategory === "ranked" ? "🏆 Рейтинг • " : "";
     if (format === "offline") {
@@ -189,10 +233,15 @@ window.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get("room");
     if (roomParam) {
-        if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
-        const inp = document.getElementById("lobby-code-input");
-        if (inp) inp.value = roomParam;
-        showScreen("online-screen");
+        const openRoom = () => {
+            if (typeof initOnlineScreenHTML === "function") initOnlineScreenHTML();
+            const inp = document.getElementById("lobby-code-input");
+            if (inp) inp.value = roomParam;
+            showScreen("online-screen");
+        };
+        setTimeout(() => {
+            requireGoogleAuthForPlay(openRoom);
+        }, 600);
     }
 });
 // === ГЕНЕРАТОР PNG-КАРТОЧКИ РЕЗУЛЬТАТА ===
@@ -342,7 +391,8 @@ function downloadCurseCard() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 }
-// === ПЕРЕКЛЮЧЕНИЕ ТЕМ ОФОРМЛЕНИЯ (ПОЛНАЯ ПЕРЕКРАСКА ИНТЕРФЕЙСА) ===
+
+// === ПЕРЕКЛЮЧЕНИЕ ТЕМ ОФОРМЛЕНИЯ ===
 const SITE_THEMES = [
     {
         id: "cyberpunk",
@@ -437,6 +487,7 @@ window.cycleTheme = function () {
 };
 
 applySiteTheme(localStorage.getItem("dotaCurseTheme") || "cyberpunk");
+
 // === ВЗАИМОИСКЛЮЧЕНИЕ: ДВОЙНОЕ ПРОКЛЯТИЕ И ПРОКЛЯТИЕ ДНЯ ===
 (function initMutuallyExclusiveCurses() {
     const hcToggle = document.getElementById("hardcore-toggle");
